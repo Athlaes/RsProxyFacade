@@ -1,5 +1,5 @@
 use display_error_chain::ErrorChainExt;
-use tauri::{AppHandle, Manager, Window, WindowEvent};
+use tauri::{AppHandle, Manager, Window, WindowEvent, tray::MouseButton};
 use tokio::sync::Mutex;
 use tracing::error;
 
@@ -68,9 +68,17 @@ fn hide_minimized_window(window: &Window) -> tauri::Result<()> {
 }
 
 pub fn on_tray_icon_event(app: &AppHandle, event: tauri::tray::TrayIconEvent) {
-    use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
+    use tauri::tray::TrayIconEvent;
 
-    if event.id().as_ref() == TRAY_ID && matches!(event, TrayIconEvent::DoubleClick { .. }) {
+    if event.id().as_ref() == TRAY_ID
+        && matches!(
+            event,
+            TrayIconEvent::DoubleClick {
+                button: MouseButton::Left,
+                ..
+            }
+        )
+    {
         restore_main_window(app);
     }
 }

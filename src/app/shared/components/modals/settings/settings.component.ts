@@ -32,10 +32,10 @@ export class SettingsComponent implements OnInit {
   private readonly snackService = inject(MatSnackBar);
 
   protected selectedCategorie = signal<Category | undefined>(undefined);
-  protected settings = signal<Preferences | undefined>(undefined);
   protected settingsForm = signal<PreferencesForm | undefined>(undefined);
-
   protected loadError = signal<string | undefined>(undefined);
+
+  readonly settings = signal<Preferences | undefined>(undefined);
 
   async ngOnInit(): Promise<void> {
     try {

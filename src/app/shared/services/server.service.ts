@@ -12,7 +12,7 @@ export class ServerService {
   isProxyServerStarted = signal(false);
 
   startProxyPacServer(config: ProxyPacServerConfig) {
-    this.commandService
+    return this.commandService
       .startProxyPacServer(config)
       .then((_) => {
         this.isProxyPacServerStarted.set(true);
@@ -20,13 +20,15 @@ export class ServerService {
           panelClass: ["app-snackbar"],
           duration: 4000,
         });
+        return true;
       })
-      .catch((err: unknown) =>
+      .catch((err: unknown) => {
         this.snackService.open(parseError(err), "Close", {
           panelClass: ["app-snackbar", "fail"],
           duration: 4000,
-        }),
-      );
+        });
+        return false;
+      });
   }
 
   stopProxyPacServer() {
