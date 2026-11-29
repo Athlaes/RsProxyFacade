@@ -9,6 +9,7 @@ import { CommandService, parseError } from "../../../services/command.service";
 import { Category, ParameterName, ParameterValue, Preferences } from "../../../models/settings";
 import { MatSnackBar } from "@angular/material/snack-bar";
 import { toSignal } from "@angular/core/rxjs-interop";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 
 type PreferencesForm = FormGroup<Record<ParameterName, FormControl<ParameterValue>>>;
 

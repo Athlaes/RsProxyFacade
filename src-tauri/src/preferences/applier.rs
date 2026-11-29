@@ -2,7 +2,7 @@ use tauri::AppHandle;
 use tauri_plugin_autostart::ManagerExt;
 use thiserror::Error;
 
-use crate::preferences::{Parameter, ParameterId, ParameterValue, Preferences};
+use crate::preferences::{ParameterId, ParameterValue, Preferences};
 
 #[derive(Debug, Error)]
 pub enum ApplierError {

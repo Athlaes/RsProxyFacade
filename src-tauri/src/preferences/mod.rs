@@ -25,7 +25,17 @@ pub enum PreferencesError {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Preferences {
-    categories: Vec<Category>,
+    pub categories: Vec<Category>,
+}
+
+impl Preferences {
+    pub fn minimize_to_tray(&self) -> bool {
+        self.categories
+            .iter()
+            .filter(|category| category.id == "global")
+            .flat_map(|category| &category.parameters)
+            .any(|p| p.id == ParameterId::MinimizeToTray && matches!(p.value, ParameterValue::Bool(true)))
+    }
 }
 
 impl Default for Preferences {
@@ -50,7 +60,7 @@ impl Default for Preferences {
                     value: ParameterValue::Bool(false),
                 },
                 Parameter {
-                    id: ParameterId::MinimizeToTaskbar,
+                    id: ParameterId::MinimizeToTray,
                     label: "Minimize to taskbar on minimize".to_string(),
                     value: ParameterValue::Bool(false),
                 },
@@ -75,18 +85,18 @@ impl Default for Preferences {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Category {
-    id: String,
-    label: String,
-    parameters: Vec<Parameter>,
+    pub id: String,
+    pub label: String,
+    pub parameters: Vec<Parameter>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Parameter {
-    id: ParameterId,
-    label: String,
+    pub id: ParameterId,
+    pub label: String,
     #[serde(flatten)]
-    value: ParameterValue,
+    pub value: ParameterValue,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -95,7 +105,7 @@ pub enum ParameterId {
     StartProxyServerOnAppStart,
     StartPacServerOnAppStart,
     StartAppOnOsStart,
-    MinimizeToTaskbar,
+    MinimizeToTray,
     SetSystemHttpEnvVarToRsProxyFacade,
     ForceSystemToUseExposedProxyPac,
 }

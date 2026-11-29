@@ -4,7 +4,7 @@ export type ParameterName =
   | "startProxyServerOnAppStart"
   | "startPacServerOnAppStart"
   | "startAppOnOsStart"
-  | "minimizeToTaskbar"
+  | "MinimizeToTray"
   | "setSystemHttpEnvVarToRsProxyFacade"
   | "forceSystemToUseExposedProxyPac";
 

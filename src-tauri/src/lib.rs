@@ -5,13 +5,18 @@ use tokio::sync::Mutex;
 use tracing::{error, info};
 use tracing_subscriber::EnvFilter;
 
-use crate::{pac::server::ProxyPacServer, preferences::Preferences, proxy::server::ProxyServer};
+use crate::{
+    pac::server::ProxyPacServer,
+    preferences::Preferences,
+    proxy::server::ProxyServer,
+};
 
 mod commands;
 mod pac;
 mod pac_loader;
 mod preferences;
 mod proxy;
+mod tray;
 
 struct AppState {
     preferences: Preferences,
@@ -36,7 +41,6 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .setup(|app| {
             let saved = preferences::load_preferences();
-            let preferences_load_failed = saved.is_err();
             let preferences = match saved {
                 Ok(Some(preferences)) => {
                     if let Err(err) = preferences::applier::apply_preferences(app.handle(), &preferences) {
@@ -57,6 +61,9 @@ pub fn run() {
             }));
             Ok(())
         })
+        .on_window_event(tray::on_window_event)
+        .on_tray_icon_event(tray::on_tray_icon_event)
+        .on_menu_event(tray::on_menu_event)
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             commands::start_proxy_server,
