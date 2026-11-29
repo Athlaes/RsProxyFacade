@@ -43,6 +43,7 @@ pub async fn start_proxy_server(
 ) -> Result<ProxyServerConfig, String> {
     // Serialize start/stop, and release the old port before binding the new one.
     let mut state = state.lock().await;
+    tokio::task::block_in_place(|| state.proxy_environment.restore()).map_err(|e| e.to_string())?;
     if let Some(mut server) = state.proxy_server.take() {
         server.shutdown().await.map_err(|err| {
             error!("{}", err.chain());
@@ -55,6 +56,10 @@ pub async fn start_proxy_server(
         .map_err(|err| err.to_string())?;
 
     let config_res = server.config.as_ref().clone();
+    if state.preferences.enabled(preferences::ParameterId::SetSystemHttpEnvVarToRsProxyFacade) {
+        tokio::task::block_in_place(|| state.proxy_environment.apply(server.listener_address()))
+            .map_err(|e| e.to_string())?;
+    }
     state.proxy_server = Some(server);
 
     Ok(config_res)
@@ -63,6 +68,7 @@ pub async fn start_proxy_server(
 #[tauri::command]
 pub async fn stop_proxy_server(state: State<'_, Mutex<AppState>>) -> Result<String, String> {
     let mut state = state.lock().await;
+    tokio::task::block_in_place(|| state.proxy_environment.restore()).map_err(|e| e.to_string())?;
     if let Some(mut server) = state.proxy_server.take() {
         server
             .shutdown()

@@ -30,11 +30,15 @@ pub struct Preferences {
 
 impl Preferences {
     pub fn minimize_to_tray(&self) -> bool {
+        self.enabled(ParameterId::MinimizeToTray)
+    }
+
+    pub fn enabled(&self, id: ParameterId) -> bool {
         self.categories
             .iter()
             .filter(|category| category.id == "global")
             .flat_map(|category| &category.parameters)
-            .any(|p| p.id == ParameterId::MinimizeToTray && matches!(p.value, ParameterValue::Bool(true)))
+            .any(|p| p.id == id && matches!(p.value, ParameterValue::Bool(true)))
     }
 }
 
@@ -66,12 +70,12 @@ impl Default for Preferences {
                 },
                 Parameter {
                     id: ParameterId::SetSystemHttpEnvVarToRsProxyFacade,
-                    label: "Force system to use exposed proxy pac when server is started".to_string(),
+                    label: "Set HTTP_PROXY and HTTPS_PROXY while the proxy server is running".to_string(),
                     value: ParameterValue::Bool(false),
                 },
                 Parameter {
                     id: ParameterId::ForceSystemToUseExposedProxyPac,
-                    label: "Set system proxy env vars when proxy server starts".to_string(),
+                    label: "Force system to use exposed proxy pac when server is started".to_string(),
                     value: ParameterValue::Bool(false),
                 },
             ],

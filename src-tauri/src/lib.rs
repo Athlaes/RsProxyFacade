@@ -2,7 +2,7 @@ use display_error_chain::ErrorChainExt;
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
 use tokio::sync::Mutex;
-use tracing::{error, info};
+use tracing::error;
 use tracing_subscriber::EnvFilter;
 
 use crate::{
@@ -16,9 +16,11 @@ mod pac;
 mod pac_loader;
 mod preferences;
 mod proxy;
+mod proxy_environment;
 mod tray;
 
 struct AppState {
+    proxy_environment: proxy_environment::ProxyEnvironment,
     preferences: Preferences,
     proxy_server: Option<ProxyServer>,
     proxy_pac_server: Option<ProxyPacServer>,
@@ -55,6 +57,7 @@ pub fn run() {
                 }
             };
             app.manage(Mutex::new(AppState {
+                proxy_environment: Default::default(),
                 preferences,
                 proxy_server: None,
                 proxy_pac_server: None,
@@ -75,7 +78,14 @@ pub fn run() {
             commands::save_app_preferences,
             commands::get_app_preferences,
         ])
-        .run(tauri::generate_context!())
-        .expect("Error while running tauri application");
-    info!("Application started successfully.")
+        .build(tauri::generate_context!())
+        .expect("Error while building tauri application")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                let state = app.state::<Mutex<AppState>>();
+                if let Err(err) = state.blocking_lock().proxy_environment.restore() {
+                    error!("Cannot restore proxy environment: {err}");
+                }
+            }
+        });
 }

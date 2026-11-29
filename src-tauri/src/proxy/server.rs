@@ -133,6 +133,10 @@ impl ProxyServerConfig {
 }
 
 impl ProxyServer {
+    pub fn listener_address(&self) -> SocketAddr {
+        self.runtime.listener
+    }
+
     pub async fn new(command: ProxyServerCommand) -> Result<Self, ProxyServerError> {
         info!("Starting proxy server on http://{}:{}", &command.host, &command.port);
         let mut config = ProxyServerConfig::new(command).await?;
