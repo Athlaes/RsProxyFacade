@@ -34,15 +34,7 @@ export class SettingsComponent implements OnInit {
   protected settings = signal<Preferences | undefined>(undefined);
   protected settingsForm = signal<PreferencesForm | undefined>(undefined);
 
-  constructor() {
-    this.commandService
-      .getPreferences()
-      .then((p) => {
-        this.settings.set(p);
-        this.selectedCategorie.set(this.settings()?.categories[0]);
-      })
-      .catch((err) => this.snackService.open(parseError(err), "Close", { panelClass: ["app-snack-bar", "fail"] }));
-  }
+  protected loadError = signal<string | undefined>(undefined);
 
   async ngOnInit(): Promise<void> {
     try {
@@ -52,7 +44,7 @@ export class SettingsComponent implements OnInit {
       this.settingsForm.set(this.buildForm(preferences));
     } catch (err) {
       console.error(err);
-      this.snackService.open(parseError(err), "Close", { panelClass: ["app-snack-bar", "fail"], duration: 2000 });
+      this.loadError.set(parseError(err));
     }
   }
 

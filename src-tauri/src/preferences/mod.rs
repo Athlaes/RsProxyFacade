@@ -18,6 +18,8 @@ pub enum PreferencesError {
     WrittingPreferencesFile(#[source] tokio::io::Error),
     #[error("Couldn't apply preferences")]
     ApplyingPreferences(#[from] ApplierError),
+    #[error("Invalid value type for preference {0:?}")]
+    InvalidType(ParameterId),
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -87,7 +89,7 @@ pub struct Parameter {
     value: ParameterValue,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ParameterId {
     StartProxyServerOnAppStart,
@@ -113,18 +115,36 @@ fn preferences_dir() -> io::Result<PathBuf> {
     Ok(home.join(".rsproxyfacade"))
 }
 
-pub fn load_preferences() -> Result<Preferences, PreferencesError> {
+pub fn load_preferences() -> Result<Option<Preferences>, PreferencesError> {
     let path = preferences_dir()?.join("settings.json");
 
     let bytes = match std::fs::read(&path) {
         Ok(bytes) => bytes,
         Err(err) if err.kind() == io::ErrorKind::NotFound => {
-            return Ok(Preferences::default());
+            return Ok(None);
         }
         Err(err) => return Err(err.into()),
     };
 
-    Ok(serde_json::from_slice::<Preferences>(&bytes)?)
+    merge_saved_preferences(serde_json::from_slice(&bytes)?).map(Some)
+}
+
+fn merge_saved_preferences(saved: Preferences) -> Result<Preferences, PreferencesError> {
+    let mut current = Preferences::default();
+    for saved in saved.categories.into_iter().flat_map(|category| category.parameters) {
+        if let Some(parameter) = current
+            .categories
+            .iter_mut()
+            .flat_map(|category| &mut category.parameters)
+            .find(|parameter| parameter.id == saved.id)
+        {
+            if std::mem::discriminant(&parameter.value) != std::mem::discriminant(&saved.value) {
+                return Err(PreferencesError::InvalidType(saved.id));
+            }
+            parameter.value = saved.value;
+        }
+    }
+    Ok(current)
 }
 
 pub async fn save_preferences(app: &AppHandle, preferences: &Preferences) -> Result<(), PreferencesError> {
@@ -132,9 +152,48 @@ pub async fn save_preferences(app: &AppHandle, preferences: &Preferences) -> Res
     let json = serde_json::to_vec_pretty(preferences)?;
     tokio::fs::create_dir_all(&dir).await?;
 
-    applier::apply_preferences(app, preferences).await?;
+    applier::apply_preferences(app, preferences)?;
 
     tokio::fs::write(dir.join("settings.json"), json)
         .await
         .map_err(|err| PreferencesError::WrittingPreferencesFile(err))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn merges_saved_values_with_current_catalogue() {
+        let mut saved = Preferences::default();
+        saved.categories[0]
+            .parameters
+            .retain(|p| p.id == ParameterId::StartAppOnOsStart);
+        let parameter = &mut saved.categories[0].parameters[0];
+        parameter.label = "Old label".into();
+        parameter.value = ParameterValue::Bool(true);
+
+        let merged = merge_saved_preferences(saved).unwrap();
+        let mut expected = Preferences::default();
+        let parameter = expected.categories[0]
+            .parameters
+            .iter_mut()
+            .find(|p| p.id == ParameterId::StartAppOnOsStart)
+            .unwrap();
+        parameter.value = ParameterValue::Bool(true);
+        assert_eq!(
+            serde_json::to_value(merged).unwrap(),
+            serde_json::to_value(expected).unwrap()
+        );
+    }
+
+    #[test]
+    fn rejects_wrong_saved_value_type() {
+        let mut saved = Preferences::default();
+        saved.categories[0].parameters[0].value = ParameterValue::Array(vec![]);
+        assert!(matches!(
+            merge_saved_preferences(saved),
+            Err(PreferencesError::InvalidType(_))
+        ));
+    }
 }

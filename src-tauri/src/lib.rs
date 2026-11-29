@@ -32,15 +32,26 @@ pub fn run() {
     tracing_subscriber::fmt()
         .with_env_filter(EnvFilter::from_default_env())
         .init();
-    let preferences = preferences::load_preferences().unwrap_or_else(|err| {
-        error!("{}", err.chain());
-        preferences::Preferences::default()
-    });
     tauri::Builder::default()
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .setup(|app| {
+            let saved = preferences::load_preferences();
+            let preferences_load_failed = saved.is_err();
+            let preferences = match saved {
+                Ok(Some(preferences)) => {
+                    if let Err(err) = preferences::applier::apply_preferences(app.handle(), &preferences) {
+                        error!("{}", err.chain());
+                    }
+                    preferences
+                }
+                Ok(None) => Preferences::default(),
+                Err(err) => {
+                    error!("{}", err.chain());
+                    Preferences::default()
+                }
+            };
             app.manage(Mutex::new(AppState {
-                preferences: preferences,
+                preferences,
                 proxy_server: None,
                 proxy_pac_server: None,
             }));

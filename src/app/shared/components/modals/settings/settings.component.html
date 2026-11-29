@@ -24,9 +24,11 @@
                 }
             </div>
         </form>
+    } @else if (loadError(); as message) {
+        <p role="alert">{{ message }}</p>
     }
 </mat-dialog-content>
 <mat-dialog-actions>
     <button matButton="outlined" (click)="close()">Close</button>
-    <button matButton="filled" (click)="save()">Save</button>
+    <button matButton="filled" [disabled]="!settingsForm()" (click)="save()">Save</button>
 </mat-dialog-actions>

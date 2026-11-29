@@ -10,12 +10,12 @@ pub enum ApplierError {
     AutoStart(#[from] tauri_plugin_autostart::Error),
 }
 
-pub async fn apply_preferences(app: &AppHandle, preferences: &Preferences) -> Result<(), ApplierError> {
-    for Parameter { id, value, .. } in preferences.categories.iter().flat_map(|c| &c.parameters) {
-        if let ParameterId::StartAppOnOsStart = id
-            && let ParameterValue::Bool(v) = value
+pub fn apply_preferences(app: &AppHandle, preferences: &Preferences) -> Result<(), ApplierError> {
+    for parameter in preferences.categories.iter().flat_map(|c| &c.parameters) {
+        if let ParameterId::StartAppOnOsStart = &parameter.id
+            && let ParameterValue::Bool(v) = &parameter.value
         {
-            apply_autostart(v, &app)?;
+            apply_autostart(v, app)?;
         }
     }
     Ok(())
