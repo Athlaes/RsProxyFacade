@@ -1,5 +1,5 @@
 import { inject, Service, signal } from "@angular/core";
-import { CommandService } from "./command.service";
+import { CommandService, parseError } from "./command.service";
 import { MatSnackBar } from "@angular/material/snack-bar";
 import { ProxyPacServerConfig, ProxyServerConfig } from "../models/commands";
 
@@ -12,7 +12,7 @@ export class ServerService {
   isProxyServerStarted = signal(false);
 
   startProxyPacServer(config: ProxyPacServerConfig) {
-    return this.commandService
+    this.commandService
       .startProxyPacServer(config)
       .then((_) => {
         this.isProxyPacServerStarted.set(true);
@@ -22,7 +22,7 @@ export class ServerService {
         });
       })
       .catch((err: unknown) =>
-        this.snackService.open(this.parseError(err), "Close", {
+        this.snackService.open(parseError(err), "Close", {
           panelClass: ["app-snackbar", "fail"],
           duration: 4000,
         }),
@@ -40,7 +40,7 @@ export class ServerService {
         });
       })
       .catch((err) => {
-        this.snackService.open(this.parseError(err), "Close", {
+        this.snackService.open(parseError(err), "Close", {
           panelClass: ["app-snackbar", "fail"],
           duration: 4000,
         });
@@ -48,7 +48,7 @@ export class ServerService {
   }
 
   startProxyServer(config: ProxyServerConfig) {
-    return this.commandService
+    this.commandService
       .startProxyServer(config)
       .then((_) => {
         this.isProxyServerStarted.set(true);
@@ -58,7 +58,7 @@ export class ServerService {
         });
       })
       .catch((err) =>
-        this.snackService.open(this.parseError(err), "Close", {
+        this.snackService.open(parseError(err), "Close", {
           panelClass: ["app-snackbar", "fail"],
           duration: 4000,
         }),
@@ -76,15 +76,10 @@ export class ServerService {
         });
       })
       .catch((err) => {
-        this.snackService.open(this.parseError(err), "Close", {
+        this.snackService.open(parseError(err), "Close", {
           panelClass: ["app-snackbar", "fail"],
           duration: 4000,
         });
       });
-  }
-
-  parseError(err: unknown): string {
-    if (typeof err === "string") return err;
-    return "Unknown error occured";
   }
 }

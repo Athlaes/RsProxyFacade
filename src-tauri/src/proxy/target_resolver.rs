@@ -194,7 +194,7 @@ async fn resolve_pac(
     for step in steps {
         match step {
             ProxyStep::Direct => routes.push(ResolvedDestination::Direct),
-            ProxyStep::Http(endpoint) => {
+            ProxyStep::Proxy(endpoint) => {
                 let authority = endpoint
                     .authority()
                     .parse::<http::uri::Authority>()

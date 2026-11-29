@@ -4,9 +4,10 @@ use tauri::State;
 use tokio::sync::Mutex;
 use tracing::{error, warn};
 
-use crate::ExecutionStatus;
+use crate::{ExecutionStatus, preferences};
 
 use crate::pac::server::ProxyPacServer;
+use crate::preferences::Preferences;
 use crate::proxy::server::ProxyServerConfig;
 use crate::{AppState, proxy::server::ProxyServer};
 
@@ -135,4 +136,24 @@ pub async fn proxy_pac_server_status(state: State<'_, Mutex<AppState>>) -> Resul
         .as_ref()
         .map(|s| s.proxy_status())
         .unwrap_or(ExecutionStatus::Fail))
+}
+
+#[tauri::command]
+pub async fn get_app_preferences(state: State<'_, Mutex<AppState>>) -> Result<Preferences, String> {
+    Ok(state.lock().await.preferences.clone())
+}
+
+#[tauri::command]
+pub async fn save_app_preferences(
+    state: State<'_, Mutex<AppState>>,
+    preferences: Preferences,
+) -> Result<String, String> {
+    preferences::save_preferences(&preferences)
+        .await
+        .map_err(|err| err.to_string())?;
+
+    let mut state = state.lock().await;
+    state.preferences = preferences;
+
+    Ok("Preferences saved sucessfully".to_string())
 }

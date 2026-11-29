@@ -67,6 +67,7 @@ body {
         display: flex;
         flex-flow: column nowrap;
         gap: 20px;
+        padding: 0;
     }
 }
 
@@ -79,7 +80,7 @@ body {
 .app-form-container {
     display: flex;
     flex-flow: column nowrap;
-    padding: 0 20px;
+    padding: 20px 20px;
     gap: 20px;
 
     .app-form-row {

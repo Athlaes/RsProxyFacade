@@ -1,18 +1,20 @@
+use display_error_chain::ErrorChainExt;
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
 use tokio::sync::Mutex;
-use tracing::info;
+use tracing::{error, info};
 use tracing_subscriber::EnvFilter;
 
-use crate::{pac::server::ProxyPacServer, proxy::server::ProxyServer};
+use crate::{pac::server::ProxyPacServer, preferences::Preferences, proxy::server::ProxyServer};
 
-// Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 mod commands;
 mod pac;
 mod pac_loader;
+mod preferences;
 mod proxy;
 
 struct AppState {
+    preferences: Preferences,
     proxy_server: Option<ProxyServer>,
     proxy_pac_server: Option<ProxyPacServer>,
 }
@@ -30,9 +32,14 @@ pub fn run() {
     tracing_subscriber::fmt()
         .with_env_filter(EnvFilter::from_default_env())
         .init();
+    let preferences = preferences::load_preferences().unwrap_or_else(|err| {
+        error!("{}", err.chain());
+        preferences::Preferences::default()
+    });
     tauri::Builder::default()
         .setup(|app| {
             app.manage(Mutex::new(AppState {
+                preferences: preferences,
                 proxy_server: None,
                 proxy_pac_server: None,
             }));
@@ -46,6 +53,8 @@ pub fn run() {
             commands::start_proxy_pac_server,
             commands::stop_proxy_pac_server,
             commands::proxy_pac_server_status,
+            commands::save_app_preferences,
+            commands::get_app_preferences,
         ])
         .run(tauri::generate_context!())
         .expect("Error while running tauri application");
