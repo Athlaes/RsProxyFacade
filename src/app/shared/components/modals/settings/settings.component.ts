@@ -89,12 +89,15 @@ export class SettingsComponent implements OnInit {
   }
 
   save() {
-    this.commandService.setPreferences(this.formToPreferences()).then((_) =>
-      this.snackService.open("Successfully saved parameter", "Close", {
-        panelClass: ["app-snack-bar"],
-        duration: 2000,
-      }),
-    );
+    this.commandService
+      .setPreferences(this.formToPreferences())
+      .then((_) =>
+        this.snackService.open("Successfully saved parameter", "Close", {
+          panelClass: ["app-snack-bar"],
+          duration: 2000,
+        }),
+      )
+      .catch((err) => this.snackService.open(parseError(err), "Close", { panelClass: ["app-snack-bar", "fail"] }));
   }
 
   close() {

@@ -1,6 +1,24 @@
 use std::{env, io, path::PathBuf};
 
 use serde::{Deserialize, Serialize};
+use tauri::AppHandle;
+use thiserror::Error;
+
+use crate::preferences::applier::ApplierError;
+
+pub mod applier;
+
+#[derive(Debug, Error)]
+pub enum PreferencesError {
+    #[error("Couldn't parse preferences")]
+    ParsingPreferences(#[from] serde_json::Error),
+    #[error("Couldn't read preferences file")]
+    ReadingPreferencesFile(#[from] std::io::Error),
+    #[error("Couldn't save preferences")]
+    WrittingPreferencesFile(#[source] tokio::io::Error),
+    #[error("Couldn't apply preferences")]
+    ApplyingPreferences(#[from] ApplierError),
+}
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -95,7 +113,7 @@ fn preferences_dir() -> io::Result<PathBuf> {
     Ok(home.join(".rsproxyfacade"))
 }
 
-pub fn load_preferences() -> io::Result<Preferences> {
+pub fn load_preferences() -> Result<Preferences, PreferencesError> {
     let path = preferences_dir()?.join("settings.json");
 
     let bytes = match std::fs::read(&path) {
@@ -103,21 +121,20 @@ pub fn load_preferences() -> io::Result<Preferences> {
         Err(err) if err.kind() == io::ErrorKind::NotFound => {
             return Ok(Preferences::default());
         }
-        Err(err) => return Err(err),
+        Err(err) => return Err(err.into()),
     };
 
-    serde_json::from_slice(&bytes).map_err(|err| {
-        io::Error::new(
-            io::ErrorKind::InvalidData,
-            format!("Fichier de préférences invalide ({}): {err}", path.display()),
-        )
-    })
+    Ok(serde_json::from_slice::<Preferences>(&bytes)?)
 }
 
-pub async fn save_preferences(preferences: &Preferences) -> std::io::Result<()> {
+pub async fn save_preferences(app: &AppHandle, preferences: &Preferences) -> Result<(), PreferencesError> {
     let dir = preferences_dir()?;
     let json = serde_json::to_vec_pretty(preferences)?;
-
     tokio::fs::create_dir_all(&dir).await?;
-    tokio::fs::write(dir.join("settings.json"), json).await
+
+    applier::apply_preferences(app, preferences).await?;
+
+    tokio::fs::write(dir.join("settings.json"), json)
+        .await
+        .map_err(|err| PreferencesError::WrittingPreferencesFile(err))
 }

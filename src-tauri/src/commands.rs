@@ -1,6 +1,6 @@
 use display_error_chain::ErrorChainExt;
 use serde::Deserialize;
-use tauri::State;
+use tauri::{AppHandle, State};
 use tokio::sync::Mutex;
 use tracing::{error, warn};
 
@@ -145,12 +145,14 @@ pub async fn get_app_preferences(state: State<'_, Mutex<AppState>>) -> Result<Pr
 
 #[tauri::command]
 pub async fn save_app_preferences(
+    app: AppHandle,
     state: State<'_, Mutex<AppState>>,
     preferences: Preferences,
 ) -> Result<String, String> {
-    preferences::save_preferences(&preferences)
-        .await
-        .map_err(|err| err.to_string())?;
+    preferences::save_preferences(&app, &preferences).await.map_err(|err| {
+        error!("{}", err.chain());
+        err.to_string()
+    })?;
 
     let mut state = state.lock().await;
     state.preferences = preferences;

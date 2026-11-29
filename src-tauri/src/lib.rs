@@ -37,6 +37,7 @@ pub fn run() {
         preferences::Preferences::default()
     });
     tauri::Builder::default()
+        .plugin(tauri_plugin_autostart::Builder::new().build())
         .setup(|app| {
             app.manage(Mutex::new(AppState {
                 preferences: preferences,
