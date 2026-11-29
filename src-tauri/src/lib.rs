@@ -5,11 +5,7 @@ use tokio::sync::Mutex;
 use tracing::error;
 use tracing_subscriber::EnvFilter;
 
-use crate::{
-    pac::server::ProxyPacServer,
-    preferences::Preferences,
-    proxy::server::ProxyServer,
-};
+use crate::{pac::server::ProxyPacServer, preferences::Preferences, proxy::server::ProxyServer};
 
 mod commands;
 mod pac;
@@ -20,6 +16,7 @@ mod proxy_environment;
 mod tray;
 
 struct AppState {
+    system_pac: pac::system::SystemPac,
     proxy_environment: proxy_environment::ProxyEnvironment,
     preferences: Preferences,
     proxy_server: Option<ProxyServer>,
@@ -57,6 +54,7 @@ pub fn run() {
                 }
             };
             app.manage(Mutex::new(AppState {
+                system_pac: Default::default(),
                 proxy_environment: Default::default(),
                 preferences,
                 proxy_server: None,
@@ -83,7 +81,11 @@ pub fn run() {
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
                 let state = app.state::<Mutex<AppState>>();
-                if let Err(err) = state.blocking_lock().proxy_environment.restore() {
+                let mut state = state.blocking_lock();
+                if let Err(err) = state.system_pac.restore() {
+                    error!("Cannot restore system PAC: {err}");
+                }
+                if let Err(err) = state.proxy_environment.restore() {
                     error!("Cannot restore proxy environment: {err}");
                 }
             }

@@ -137,7 +137,10 @@ mod tests {
 
     #[test]
     fn direct_and_wpad_only_do_not_enable_a_proxy() {
-        assert!(matches!(read_settings(&dictionary(&[])).unwrap(), SystemProxyMode::Direct));
+        assert!(matches!(
+            read_settings(&dictionary(&[])).unwrap(),
+            SystemProxyMode::Direct
+        ));
         let settings = dictionary(&[("ProxyAutoDiscoveryEnable", CFNumber::from(1).as_CFType())]);
         assert!(matches!(read_settings(&settings).unwrap(), SystemProxyMode::Direct));
     }

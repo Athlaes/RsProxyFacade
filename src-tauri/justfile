@@ -41,6 +41,10 @@ clippy:
     cargo clippy --workspace --all-targets --all-features --locked
 
 [group('quality')]
+fmt:
+    cargo fmt --all
+
+[group('quality')]
 upgrade:
     cargo upgrade
 

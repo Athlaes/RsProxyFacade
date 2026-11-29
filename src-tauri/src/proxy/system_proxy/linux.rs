@@ -12,6 +12,14 @@ fn supported_desktop(desktop: &str) -> bool {
         .any(|name| name.eq_ignore_ascii_case("GNOME") || name.eq_ignore_ascii_case("Unity"))
 }
 
+pub(crate) fn pac_settings() -> Result<Settings, SystemProxyError> {
+    if !supported_desktop(&std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default()) {
+        return Err(error("System PAC settings require a GNOME/Unity session"));
+    }
+    let source = SettingsSchemaSource::default().ok_or_else(|| error("GSettings schemas are unavailable"))?;
+    settings(&source, None, "org.gnome.system.proxy", &["mode", "autoconfig-url"])
+}
+
 // Look up schemas before constructing Settings: Settings::new aborts if a schema is missing.
 fn settings(
     source: &SettingsSchemaSource,
