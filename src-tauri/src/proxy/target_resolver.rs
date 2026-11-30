@@ -8,10 +8,8 @@ use proxy_watch::{
 use std::net::IpAddr;
 use thiserror::Error;
 
-use crate::proxy::{
-    server::{ProxyMode, ProxyServerConfig},
-    system_proxy::SystemProxyError,
-};
+use crate::proxy::server::{ProxyMode, ProxyServerConfig};
+use crate::system::proxy_settings::SystemProxyError;
 
 #[derive(Error, Debug)]
 pub enum TargetResolveError {
@@ -194,7 +192,7 @@ async fn resolve_pac(
     for step in steps {
         match step {
             ProxyStep::Direct => routes.push(ResolvedDestination::Direct),
-            ProxyStep::Http(endpoint) => {
+            ProxyStep::Proxy(endpoint) => {
                 let authority = endpoint
                     .authority()
                     .parse::<http::uri::Authority>()

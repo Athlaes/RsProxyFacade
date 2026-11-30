@@ -100,20 +100,7 @@ export class ProxyServerComponent {
   private readonly forcePacUrlWhenExposedIsTrue = effect(() => {
     let exposedPacUrl = this.exposedPacUrlChange();
     if (exposedPacUrl) {
-      let storedPacHost = localStorage.getItem("server_pac_form_host");
-      let storedPacPort = localStorage.getItem("server_pac_form_port");
-      if (!storedPacHost || !storedPacPort) {
-        if (this.syncExposedPacUrl() === "failed") {
-          this.snackService.open("Pac server not configured", "Close", {
-            panelClass: ["app-snackbar", "error"],
-            duration: 4000,
-          });
-          return;
-        }
-      }
-      this.createProxyForm.controls.proxyPacUrl.disable();
-      const pacUrl = `http://${storedPacHost}:${storedPacPort}/proxy.pac`;
-      this.createProxyForm.controls.proxyPacUrl.setValue(pacUrl);
+      this.syncExposedPacUrl();
     } else {
       this.createProxyForm.controls.proxyPacUrl.enable();
     }
@@ -139,21 +126,17 @@ export class ProxyServerComponent {
     localStorage.setItem("server_form_proxy_use_exposed_pac_server", String(proxyForm?.useExposedPacServer ?? false));
   });
 
-  private syncExposedPacUrl(): "worked" | "failed" {
-    let storedPacHost = localStorage.getItem("server_pac_form_host");
-    let storedPacPort = localStorage.getItem("server_pac_form_port");
-    if (!storedPacHost || !storedPacPort) {
-      this.snackService.open("Pac server not configured", "Close", {
-        panelClass: ["app-snackbar", "error"],
-        duration: 4000,
-      });
-      this.createProxyForm.controls.useExposedPacServer.setValue(false);
-      return "failed";
-    }
+  usesExposedPac(): boolean {
+    const { proxyMode, useExposedPacServer } = this.createProxyForm.controls;
+    return proxyMode.value === "Pac" && useExposedPacServer.value;
+  }
+
+  private syncExposedPacUrl(): void {
+    const host = localStorage.getItem("server_pac_form_host") ?? "localhost";
+    const port = localStorage.getItem("server_pac_form_port") ?? "3129";
+    const address = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
     this.createProxyForm.controls.proxyPacUrl.disable();
-    const pacUrl = `http://${storedPacHost}:${storedPacPort}/proxy.pac`;
-    this.createProxyForm.controls.proxyPacUrl.setValue(pacUrl);
-    return "worked";
+    this.createProxyForm.controls.proxyPacUrl.setValue(`http://${address}:${port}/proxy.pac`);
   }
 
   updateStatus(status: BadgeStatus) {
@@ -194,8 +177,8 @@ export class ProxyServerComponent {
 
   startProxyServer() {
     this.createProxyForm.markAllAsTouched();
-    if (this.createProxyForm.controls.useExposedPacServer.getRawValue() && this.syncExposedPacUrl() === "failed") {
-      return;
+    if (this.usesExposedPac()) {
+      this.syncExposedPacUrl();
     }
     if (!this.createProxyForm.valid) {
       this.snackService.open("Invalid form, fix to continue", "Close", {
@@ -205,8 +188,7 @@ export class ProxyServerComponent {
       return;
     }
     if (
-      this.createProxyForm.controls.proxyMode.getRawValue() === "Pac" &&
-      this.createProxyForm.controls.useExposedPacServer.getRawValue() &&
+      this.usesExposedPac() &&
       !this.serverService.isProxyPacServerStarted()
     ) {
       this.snackService.open("Server is configured to use exposed pac file but server is not started", "Close", {

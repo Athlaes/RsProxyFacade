@@ -1,0 +1,213 @@
+use std::{env, io, path::PathBuf};
+
+use serde::{Deserialize, Serialize};
+use tauri::AppHandle;
+use thiserror::Error;
+
+use crate::preferences::applier::ApplierError;
+
+pub mod applier;
+
+#[derive(Debug, Error)]
+pub enum PreferencesError {
+    #[error("Couldn't parse preferences")]
+    ParsingPreferences(#[from] serde_json::Error),
+    #[error("Couldn't read preferences file")]
+    ReadingPreferencesFile(#[from] std::io::Error),
+    #[error("Couldn't save preferences")]
+    WrittingPreferencesFile(#[source] tokio::io::Error),
+    #[error("Couldn't apply preferences")]
+    ApplyingPreferences(#[from] ApplierError),
+    #[error("Invalid value type for preference {0:?}")]
+    InvalidType(ParameterId),
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Preferences {
+    pub categories: Vec<Category>,
+}
+
+impl Preferences {
+    pub fn minimize_to_tray(&self) -> bool {
+        self.enabled(ParameterId::MinimizeToTray)
+    }
+
+    pub fn enabled(&self, id: ParameterId) -> bool {
+        self.categories
+            .iter()
+            .filter(|category| category.id == "global")
+            .flat_map(|category| &category.parameters)
+            .any(|p| p.id == id && matches!(p.value, ParameterValue::Bool(true)))
+    }
+}
+
+impl Default for Preferences {
+    fn default() -> Self {
+        let global = Category {
+            id: "global".to_string(),
+            label: "Global".to_string(),
+            parameters: vec![
+                Parameter {
+                    id: ParameterId::StartAppOnOsStart,
+                    label: "Start app on OS start".to_string(),
+                    value: ParameterValue::Bool(false),
+                },
+                Parameter {
+                    id: ParameterId::StartPacServerOnAppStart,
+                    label: "Start proxy pac server when app start".to_string(),
+                    value: ParameterValue::Bool(false),
+                },
+                Parameter {
+                    id: ParameterId::StartProxyServerOnAppStart,
+                    label: "Start proxy server when app start".to_string(),
+                    value: ParameterValue::Bool(false),
+                },
+                Parameter {
+                    id: ParameterId::MinimizeToTray,
+                    label: "Minimize to taskbar on minimize".to_string(),
+                    value: ParameterValue::Bool(false),
+                },
+                Parameter {
+                    id: ParameterId::SetSystemHttpEnvVarToRsProxyFacade,
+                    label: "Set HTTP_PROXY and HTTPS_PROXY while the proxy server is running".to_string(),
+                    value: ParameterValue::Bool(false),
+                },
+                Parameter {
+                    id: ParameterId::ForceSystemToUseExposedProxyPac,
+                    label: "Force system to use exposed proxy pac when server is started".to_string(),
+                    value: ParameterValue::Bool(false),
+                },
+            ],
+        };
+        Self {
+            categories: vec![global],
+        }
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Category {
+    pub id: String,
+    pub label: String,
+    pub parameters: Vec<Parameter>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Parameter {
+    pub id: ParameterId,
+    pub label: String,
+    #[serde(flatten)]
+    pub value: ParameterValue,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ParameterId {
+    StartProxyServerOnAppStart,
+    StartPacServerOnAppStart,
+    StartAppOnOsStart,
+    MinimizeToTray,
+    SetSystemHttpEnvVarToRsProxyFacade,
+    ForceSystemToUseExposedProxyPac,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", tag = "type", content = "value")]
+pub enum ParameterValue {
+    Bool(bool),
+    Array(Vec<String>),
+}
+
+fn preferences_dir() -> io::Result<PathBuf> {
+    let home = env::home_dir()
+        .filter(|path| path.is_absolute())
+        .ok_or_else(|| io::Error::other("Dossier personnel introuvable"))?;
+
+    Ok(home.join(".rsproxyfacade"))
+}
+
+pub fn load_preferences() -> Result<Option<Preferences>, PreferencesError> {
+    let path = preferences_dir()?.join("settings.json");
+
+    let bytes = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {
+            return Ok(None);
+        }
+        Err(err) => return Err(err.into()),
+    };
+
+    merge_saved_preferences(serde_json::from_slice(&bytes)?).map(Some)
+}
+
+fn merge_saved_preferences(saved: Preferences) -> Result<Preferences, PreferencesError> {
+    let mut current = Preferences::default();
+    for saved in saved.categories.into_iter().flat_map(|category| category.parameters) {
+        if let Some(parameter) = current
+            .categories
+            .iter_mut()
+            .flat_map(|category| &mut category.parameters)
+            .find(|parameter| parameter.id == saved.id)
+        {
+            if std::mem::discriminant(&parameter.value) != std::mem::discriminant(&saved.value) {
+                return Err(PreferencesError::InvalidType(saved.id));
+            }
+            parameter.value = saved.value;
+        }
+    }
+    Ok(current)
+}
+
+pub async fn save_preferences(app: &AppHandle, preferences: &Preferences) -> Result<(), PreferencesError> {
+    let dir = preferences_dir()?;
+    let json = serde_json::to_vec_pretty(preferences)?;
+    tokio::fs::create_dir_all(&dir).await?;
+
+    applier::apply_preferences(app, preferences)?;
+
+    tokio::fs::write(dir.join("settings.json"), json)
+        .await
+        .map_err(|err| PreferencesError::WrittingPreferencesFile(err))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn merges_saved_values_with_current_catalogue() {
+        let mut saved = Preferences::default();
+        saved.categories[0]
+            .parameters
+            .retain(|p| p.id == ParameterId::StartAppOnOsStart);
+        let parameter = &mut saved.categories[0].parameters[0];
+        parameter.label = "Old label".into();
+        parameter.value = ParameterValue::Bool(true);
+
+        let merged = merge_saved_preferences(saved).unwrap();
+        let mut expected = Preferences::default();
+        let parameter = expected.categories[0]
+            .parameters
+            .iter_mut()
+            .find(|p| p.id == ParameterId::StartAppOnOsStart)
+            .unwrap();
+        parameter.value = ParameterValue::Bool(true);
+        assert_eq!(
+            serde_json::to_value(merged).unwrap(),
+            serde_json::to_value(expected).unwrap()
+        );
+    }
+
+    #[test]
+    fn rejects_wrong_saved_value_type() {
+        let mut saved = Preferences::default();
+        saved.categories[0].parameters[0].value = ParameterValue::Array(vec![]);
+        assert!(matches!(
+            merge_saved_preferences(saved),
+            Err(PreferencesError::InvalidType(_))
+        ));
+    }
+}

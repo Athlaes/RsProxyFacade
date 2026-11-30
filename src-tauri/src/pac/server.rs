@@ -48,6 +48,7 @@ pub enum PacServerError {
 }
 
 pub struct ProxyPacServer {
+    pub address: std::net::SocketAddr,
     runtime: PacRuntime,
     join_handle: Option<JoinHandle<()>>,
 }
@@ -79,6 +80,11 @@ impl ProxyPacServer {
                 port: config.port,
                 source: err,
             })?;
+        let address = listener.local_addr().map_err(|source| PacServerError::Binding {
+            host: config.host.clone(),
+            port: config.port,
+            source,
+        })?;
         let runtime = PacRuntime {
             cancel: CancellationToken::new(),
             tasks: TaskTracker::new(),
@@ -133,6 +139,7 @@ impl ProxyPacServer {
             debug!("PAC server stopped");
         });
         Ok(ProxyPacServer {
+            address,
             runtime: server_runtime,
             join_handle: Some(handle),
         })

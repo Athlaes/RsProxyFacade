@@ -91,9 +91,9 @@ export class PacServerComponent {
         panelClass: ["app-snackbar", "fail"],
         duration: 4000,
       });
-      return;
+      return false;
     }
 
-    this.serverService.startProxyPacServer(this.createProxyPacForm.getRawValue());
+    return this.serverService.startProxyPacServer(this.createProxyPacForm.getRawValue());
   }
 }

@@ -1,6 +1,7 @@
 use gio::{Settings, SettingsBackend, SettingsSchemaSource, prelude::*};
 
-use super::{SystemProxyError, SystemProxyManager, SystemProxyMode, SystemProxyReader};
+use super::{PacSettings, PacStore, SystemProxyError, SystemProxyMode};
+use std::io;
 
 fn error(message: impl Into<String>) -> SystemProxyError {
     SystemProxyError::ReadingSystem(message.into().into())
@@ -10,6 +11,14 @@ fn supported_desktop(desktop: &str) -> bool {
     desktop
         .split(':')
         .any(|name| name.eq_ignore_ascii_case("GNOME") || name.eq_ignore_ascii_case("Unity"))
+}
+
+fn pac_settings() -> Result<Settings, SystemProxyError> {
+    if !supported_desktop(&std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default()) {
+        return Err(error("System PAC settings require a GNOME/Unity session"));
+    }
+    let source = SettingsSchemaSource::default().ok_or_else(|| error("GSettings schemas are unavailable"))?;
+    settings(&source, None, "org.gnome.system.proxy", &["mode", "autoconfig-url"])
 }
 
 // Look up schemas before constructing Settings: Settings::new aborts if a schema is missing.
@@ -89,17 +98,57 @@ fn read_settings(
     }
 }
 
-impl SystemProxyReader for SystemProxyManager {
-    /// Read GNOME/Unity settings. KDE, environment variables and WPAD are not supported.
-    fn read_system_proxy() -> Result<SystemProxyMode, SystemProxyError> {
-        let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
-        if !supported_desktop(&desktop) {
-            return Err(error(
-                "System proxy detection currently supports only GNOME/Unity on Linux",
-            ));
+/// Read GNOME/Unity settings. KDE, environment variables and WPAD are not supported.
+pub(crate) fn read_system_proxy() -> Result<SystemProxyMode, SystemProxyError> {
+    let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+    if !supported_desktop(&desktop) {
+        return Err(error(
+            "System proxy detection currently supports only GNOME/Unity on Linux",
+        ));
+    }
+    let source = SettingsSchemaSource::default().ok_or_else(|| error("GSettings schemas are unavailable"))?;
+    read_settings(&source, None)
+}
+
+pub(super) type Mode = Option<String>;
+pub(super) fn auto_mode() -> Mode {
+    Some("auto".into())
+}
+pub(super) struct Session;
+impl Session {
+    pub(super) fn open() -> io::Result<Self> {
+        Ok(Self)
+    }
+}
+
+impl PacStore for Session {
+    fn read(&self) -> io::Result<PacSettings> {
+        let proxy = pac_settings().map_err(io::Error::other)?;
+        let get = |key| proxy.user_value(key).and_then(|value| value.get::<String>());
+        Ok(PacSettings {
+            mode: get("mode"),
+            url: get("autoconfig-url"),
+        })
+    }
+
+    fn write(&self, config: &PacSettings) -> io::Result<()> {
+        let proxy = pac_settings().map_err(io::Error::other)?;
+        proxy.delay();
+        for (key, value) in [("autoconfig-url", &config.url), ("mode", &config.mode)] {
+            if !proxy.is_writable(key) {
+                return Err(io::Error::other(format!("GSettings key {key} is locked")));
+            }
+            match value {
+                Some(s) => proxy.set_string(key, s).map_err(io::Error::other)?,
+                None => proxy.reset(key),
+            }
         }
-        let source = SettingsSchemaSource::default().ok_or_else(|| error("GSettings schemas are unavailable"))?;
-        read_settings(&source, None)
+        proxy.apply();
+        gio::Settings::sync();
+        if self.read()? != *config {
+            return Err(io::Error::other("GNOME did not apply the PAC settings"));
+        }
+        Ok(())
     }
 }
 
