@@ -8,7 +8,8 @@
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "tauri": "tauri",
-    "tauri:dev": "set \"RUST_LOG=debug\" && tauri dev"
+    "tauri:dev": "set \"RUST_LOG=debug\" && tauri dev",
+    "lint": "ng lint"
   },
   "private": true,
   "dependencies": {
@@ -31,9 +32,14 @@
     "@angular/cli": "^22.0.1",
     "@angular/compiler-cli": "^22.0.1",
     "@angular/language-server": "^22.2.5",
+    "@eslint/js": "^10.0.1",
     "@tauri-apps/cli": "^2",
+    "@vitest/coverage-v8": "5.1.0",
+    "angular-eslint": "22.8.0",
+    "eslint": "^10.14.0",
     "jsdom": "^31.0.0",
     "typescript": "~6.0.3",
+    "typescript-eslint": "8.72.2",
     "vitest": "^5.1.0"
   }
 }

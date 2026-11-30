@@ -1,0 +1,63 @@
+name: Quality
+on:
+  push:
+    branches: ["feature/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: Rust (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    defaults:
+      run:
+        working-directory: src-tauri
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev patchelf
+      - run: rustup component add llvm-tools-preview rustfmt clippy
+      - uses: taiki-e/install-action@cargo-llvm-cov
+      - name: Test and generate line coverage
+        run: cargo llvm-cov --workspace --all-features --locked --lcov --output-path lcov.info
+      - if: github.event_name == 'pull_request'
+        run: cargo llvm-cov report --locked --fail-under-lines 80
+      - if: "!cancelled()"
+        run: cargo fmt --all -- --check
+      - if: "!cancelled()"
+        run: cargo clippy --workspace --all-targets --all-features --locked
+      - if: "!cancelled()"
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-coverage-${{ matrix.os }}
+          path: src-tauri/lcov.info
+          if-no-files-found: error
+
+  angular:
+    name: Angular (Linux)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Test and generate line coverage
+        run: npm test -- --watch=false --coverage --coverage-include='src/**/*.ts' --coverage-exclude='src/**/*.spec.ts' --coverage-reporters=lcov --reporters=junit --output-file=coverage/angular-tests.xml ${{ github.event_name == 'pull_request' && '--configuration=pull-request' || '' }}
+      - if: "!cancelled()"
+        run: npm run lint
+      - if: "!cancelled()"
+        uses: actions/upload-artifact@v4
+        with:
+          name: angular-reports
+          path: coverage/
+          if-no-files-found: error

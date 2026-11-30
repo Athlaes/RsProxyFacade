@@ -50,7 +50,7 @@ export class ServerService {
   }
 
   startProxyServer(config: ProxyServerConfig) {
-    this.commandService
+    return this.commandService
       .startProxyServer(config)
       .then((_) => {
         this.isProxyServerStarted.set(true);

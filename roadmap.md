@@ -11,8 +11,8 @@
 - [x] Mettre en place le fonctionnement du proxy en mode PAC avec récupération du fichier via url "http://" / "https://" (sans authentification)
 - [x] Fiabiliser le fonctionnement du proxy en mode PAC (sans authentification)
 - [x] Faire fonctionner les settings prévus
+- [x] Mettre en place le ci/cd avec signature du binaire + release github
 - [ ] Permettre le démarrage du serveur proxy sur le port 0
-- [ ] Mettre en place le ci/cd avec signature du binaire + release github
 - [ ] Mettre en place cd pour la release winget
 - [ ] Ajouter un testeur de flux
 - [ ] Améliorer les logs du proxy et produire un logfile
