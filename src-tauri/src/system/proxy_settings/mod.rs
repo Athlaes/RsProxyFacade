@@ -1,7 +1,6 @@
-use std::{
-    io,
-    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
-};
+use serde::Serialize;
+use std::{io, net::SocketAddr};
+use thiserror::Error;
 
 #[cfg(target_os = "windows")]
 #[path = "windows.rs"]
@@ -13,24 +12,43 @@ mod platform;
 #[path = "macos.rs"]
 mod platform;
 
+pub(crate) use platform::read_system_proxy;
+
+#[derive(Error, Debug, Serialize)]
+pub enum SystemProxyError {
+    #[error(transparent)]
+    ReadingSystem(
+        #[from]
+        #[serde(skip_serializing)]
+        Box<dyn std::error::Error + Send + Sync>,
+    ),
+}
+
+#[derive(Serialize)]
+pub enum SystemProxyMode {
+    Direct,
+    Pac { url: String },
+    Manual { host: String, port: u16, bypass: String },
+}
+
 #[derive(Clone, PartialEq)]
-struct Settings {
+struct PacSettings {
     mode: platform::Mode,
     url: Option<String>,
 }
 
-trait Store {
-    fn read(&self) -> io::Result<Settings>;
-    fn write(&self, settings: &Settings) -> io::Result<()>;
+trait PacStore {
+    fn read(&self) -> io::Result<PacSettings>;
+    fn write(&self, settings: &PacSettings) -> io::Result<()>;
 }
 
 struct Override<S> {
     store: S,
-    previous: Settings,
-    installed: Settings,
+    previous: PacSettings,
+    installed: PacSettings,
 }
 
-impl<S: Store> Override<S> {
+impl<S: PacStore> Override<S> {
     fn restore(&self) -> io::Result<()> {
         let current = self.store.read()?;
         // A new PAC URL belongs to the user, including their choice of mode.
@@ -39,7 +57,7 @@ impl<S: Store> Override<S> {
         }
         let mut restored = self.previous.clone();
         if current.mode != self.installed.mode {
-            restored.mode = current.mode.clone();
+            restored.mode.clone_from(&current.mode);
         }
         if restored != current {
             self.store.write(&restored)?;
@@ -55,7 +73,7 @@ impl SystemPac {
     pub fn apply(&mut self, address: SocketAddr) -> io::Result<()> {
         let store = platform::Session::open()?;
         let previous = store.read()?;
-        let installed = Settings {
+        let installed = PacSettings {
             mode: platform::auto_mode(),
             url: Some(exposed_url(address)),
         };
@@ -84,15 +102,8 @@ impl SystemPac {
     }
 }
 
-fn exposed_url(mut address: SocketAddr) -> String {
-    if address.ip().is_unspecified() {
-        address.set_ip(if address.is_ipv4() {
-            IpAddr::V4(Ipv4Addr::LOCALHOST)
-        } else {
-            IpAddr::V6(Ipv6Addr::LOCALHOST)
-        });
-    }
-    format!("http://{address}/proxy.pac")
+fn exposed_url(address: SocketAddr) -> String {
+    format!("{}/proxy.pac", super::listener_url(address))
 }
 
 #[cfg(test)]
@@ -100,11 +111,11 @@ mod tests {
     use super::*;
     use std::cell::RefCell;
 
-    impl Store for RefCell<Settings> {
-        fn read(&self) -> io::Result<Settings> {
+    impl PacStore for RefCell<PacSettings> {
+        fn read(&self) -> io::Result<PacSettings> {
             Ok(self.borrow().clone())
         }
-        fn write(&self, value: &Settings) -> io::Result<()> {
+        fn write(&self, value: &PacSettings) -> io::Result<()> {
             self.replace(value.clone());
             Ok(())
         }
@@ -112,11 +123,11 @@ mod tests {
 
     #[test]
     fn restores_previous_pac_but_preserves_external_edits() {
-        let installed = Settings {
+        let installed = PacSettings {
             mode: platform::auto_mode(),
             url: Some("http://localhost:3129/proxy.pac".into()),
         };
-        let previous = Settings {
+        let previous = PacSettings {
             mode: Default::default(),
             url: Some("https://enterprise.example/default.pac".into()),
         };
@@ -127,7 +138,7 @@ mod tests {
         };
         change.restore().unwrap();
         assert!(change.store.read().unwrap() == previous);
-        let external = Settings {
+        let external = PacSettings {
             url: Some("https://enterprise.example/new.pac".into()),
             ..installed
         };

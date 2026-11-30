@@ -5,23 +5,16 @@ use tokio::sync::Mutex;
 use tracing::error;
 use tracing_subscriber::EnvFilter;
 
-use crate::{pac::server::ProxyPacServer, preferences::Preferences, proxy::server::ProxyServer};
+use crate::{app_state::AppState, preferences::Preferences};
 
+mod app_state;
 mod commands;
 mod pac;
 mod pac_loader;
 mod preferences;
 mod proxy;
-mod proxy_environment;
+mod system;
 mod tray;
-
-struct AppState {
-    system_pac: pac::system::SystemPac,
-    proxy_environment: proxy_environment::ProxyEnvironment,
-    preferences: Preferences,
-    proxy_server: Option<ProxyServer>,
-    proxy_pac_server: Option<ProxyPacServer>,
-}
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -53,13 +46,7 @@ pub fn run() {
                     Preferences::default()
                 }
             };
-            app.manage(Mutex::new(AppState {
-                system_pac: Default::default(),
-                proxy_environment: Default::default(),
-                preferences,
-                proxy_server: None,
-                proxy_pac_server: None,
-            }));
+            app.manage(Mutex::new(AppState::new(preferences)));
             Ok(())
         })
         .on_window_event(tray::on_window_event)
@@ -81,13 +68,7 @@ pub fn run() {
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
                 let state = app.state::<Mutex<AppState>>();
-                let mut state = state.blocking_lock();
-                if let Err(err) = state.system_pac.restore() {
-                    error!("Cannot restore system PAC: {err}");
-                }
-                if let Err(err) = state.proxy_environment.restore() {
-                    error!("Cannot restore proxy environment: {err}");
-                }
+                state.blocking_lock().restore_system_settings();
             }
         });
 }

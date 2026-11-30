@@ -2,8 +2,8 @@ use std::{future::Future, net::SocketAddr, sync::Arc};
 
 use crate::commands::ProxyModeCommand;
 use crate::pac_loader;
-use crate::proxy::system_proxy::{SystemProxyManager, SystemProxyMode, SystemProxyReader};
 use crate::proxy::target_resolver::{self, ResolvedDestination};
+use crate::system::proxy_settings::{SystemProxyError, SystemProxyMode, read_system_proxy};
 use crate::{ExecutionStatus, commands::ProxyServerCommand};
 use display_error_chain::ErrorChainExt;
 use http_body_util::{BodyExt, Empty, Full, combinators::BoxBody};
@@ -22,7 +22,7 @@ use tracing::{debug, error, info, warn};
 #[derive(thiserror::Error, Debug, Serialize)]
 pub enum ProxyServerError {
     #[error(transparent)]
-    SystemSettings(#[from] super::system_proxy::SystemProxyError),
+    SystemSettings(#[from] SystemProxyError),
     #[error(transparent)]
     PacLoad(#[from] crate::pac_loader::LoaderError),
     #[error("Couldn't start proxy server on {host}:{port}")]
@@ -102,7 +102,7 @@ impl ProxyMode {
         Ok(match proxy_mode_command {
             ProxyModeCommand::Direct => ProxyMode::Direct,
             ProxyModeCommand::Manual { host, port, bypass } => ProxyMode::Manual { host, port, bypass },
-            ProxyModeCommand::System => ProxyMode::from_system(SystemProxyManager::read_system_proxy()?).await?,
+            ProxyModeCommand::System => ProxyMode::from_system(read_system_proxy()?).await?,
             ProxyModeCommand::Pac { url } => ProxyMode::Pac {
                 url: url.clone(),
                 pac_file: pac_loader::load_script(&url).await?,

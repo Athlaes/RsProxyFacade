@@ -13,7 +13,7 @@ setup-dev:
 [group('setup')]
 [windows]
 setup-dev-wsl:
-    wsl -- bash -lc 'just setup-dev'
+    wsl -- bash -lc 'just setup-dev && cargo install just'
 
 [group('run')]
 build:
