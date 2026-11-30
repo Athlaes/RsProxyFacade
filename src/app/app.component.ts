@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal } from "@angular/core";
+import { Component, computed, inject, signal } from "@angular/core";
 import { RouterOutlet } from "@angular/router";
 import { invoke } from "@tauri-apps/api/core";
 import { MatToolbarModule } from "@angular/material/toolbar";
@@ -56,7 +56,7 @@ export class AppComponent {
     event.preventDefault();
 
     // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-    invoke<string>("greet", { name }).then((text) => {
+    void invoke<string>("greet", { name }).then((text) => {
       this.greetingMessage.set(text);
     });
   }

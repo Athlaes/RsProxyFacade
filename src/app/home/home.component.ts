@@ -17,7 +17,11 @@ export class HomeComponent implements OnInit {
   private readonly commands = inject(CommandService);
   private readonly snackbar = inject(MatSnackBar);
 
-  async ngOnInit(): Promise<void> {
+  ngOnInit(): void {
+    void this.startConfiguredServers();
+  }
+
+  private async startConfiguredServers(): Promise<void> {
     try {
       const preferences = await this.commands.getPreferences();
       const enabled = preferences.categories.flatMap(c => c.parameters).filter(p => p.value === true);

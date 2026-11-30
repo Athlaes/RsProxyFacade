@@ -105,3 +105,66 @@ pub async fn save_app_preferences(
 
     Ok("Preferences saved sucessfully".to_string())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tauri::Manager;
+    use tokio::net::TcpListener;
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn proxy_commands_publish_status_and_release_the_listener() {
+        let app = tauri::test::mock_app();
+        app.manage(Mutex::new(AppState::new(Preferences::default())));
+        assert!(matches!(
+            proxy_server_status(app.state()).await.unwrap(),
+            ExecutionStatus::Fail
+        ));
+        let config = start_proxy_server(
+            app.state(),
+            ProxyServerCommand {
+                host: "127.0.0.1".into(),
+                port: 0,
+                proxy_mode: ProxyModeCommand::Direct,
+            },
+        )
+        .await
+        .unwrap();
+        assert!(matches!(
+            proxy_server_status(app.state()).await.unwrap(),
+            ExecutionStatus::Success
+        ));
+        stop_proxy_server(app.state()).await.unwrap();
+        let _listener = TcpListener::bind(("127.0.0.1", config.port)).await.unwrap();
+        assert!(stop_proxy_server(app.state()).await.unwrap().contains("no proxy"));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn pac_commands_report_failed_restart_after_source_removal() {
+        let app = tauri::test::mock_app();
+        app.manage(Mutex::new(AppState::new(Preferences::default())));
+        let path = std::env::temp_dir().join(format!("rs-command-{}.pac", std::process::id()));
+        let script = "function FindProxyForURL(url, host) { return 'DIRECT'; }";
+        std::fs::write(&path, script).unwrap();
+        let config = |pac_url| PacServerCommand {
+            host: "127.0.0.1".into(),
+            port: 0,
+            pac_url,
+        };
+        let local = tauri::Url::from_file_path(&path).unwrap().to_string();
+        let started = start_proxy_pac_server(app.state(), config(local.clone())).await;
+        std::fs::remove_file(path).unwrap();
+        started.unwrap();
+        assert!(matches!(
+            proxy_pac_server_status(app.state()).await.unwrap(),
+            ExecutionStatus::Success
+        ));
+        stop_proxy_pac_server(app.state()).await.unwrap();
+        assert!(start_proxy_pac_server(app.state(), config(local)).await.is_err());
+        assert!(matches!(
+            proxy_pac_server_status(app.state()).await.unwrap(),
+            ExecutionStatus::Fail
+        ));
+        assert!(stop_proxy_pac_server(app.state()).await.unwrap().contains("no proxy"));
+    }
+}

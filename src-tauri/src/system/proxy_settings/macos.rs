@@ -158,27 +158,53 @@ impl Session {
     }
 }
 
+fn pac_from_dictionary(dict: &ProxySettings) -> io::Result<PacSettings> {
+    let mode = dict
+        .find(CFString::new("ProxyAutoConfigEnable"))
+        .map(|v| {
+            v.downcast::<CFNumber>()
+                .and_then(|n| n.to_i64())
+                .ok_or_else(|| io::Error::other("Invalid ProxyAutoConfigEnable"))
+        })
+        .transpose()?;
+    let url = dict
+        .find(CFString::new("ProxyAutoConfigURLString"))
+        .map(|v| {
+            v.downcast::<CFString>()
+                .map(|s| s.to_string())
+                .ok_or_else(|| io::Error::other("Invalid ProxyAutoConfigURLString"))
+        })
+        .transpose()?;
+    Ok(PacSettings { mode, url })
+}
+
+fn updated_pac_dictionary(dict: &ProxySettings, settings: &PacSettings) -> CFMutableDictionary<CFString, CFType> {
+    let copy = unsafe { CFDictionaryCreateMutableCopy(std::ptr::null(), 0, dict.as_concrete_TypeRef()) };
+    let mut copy: CFMutableDictionary<CFString, CFType> = unsafe { CFMutableDictionary::wrap_under_create_rule(copy) };
+    for (key, value) in [
+        (
+            "ProxyAutoConfigEnable",
+            settings.mode.map(|v| CFNumber::from(v).as_CFType()),
+        ),
+        (
+            "ProxyAutoConfigURLString",
+            settings.url.as_ref().map(|v| CFString::new(v).as_CFType()),
+        ),
+    ] {
+        let key = CFString::new(key);
+        match value {
+            Some(value) => copy.set(key, value),
+            None => copy.remove(key),
+        }
+    }
+    copy
+}
+
 impl PacStore for Session {
     fn read(&self) -> io::Result<PacSettings> {
         let prefs = SCPreferences::default(&CFString::new("rs-proxy-facade"));
         let dict = self.dictionary(&prefs)?;
-        let mode = dict
-            .find(CFString::new("ProxyAutoConfigEnable"))
-            .map(|v| {
-                v.downcast::<CFNumber>()
-                    .and_then(|n| n.to_i64())
-                    .ok_or_else(|| io::Error::other("Invalid ProxyAutoConfigEnable"))
-            })
-            .transpose()?;
-        let url = dict
-            .find(CFString::new("ProxyAutoConfigURLString"))
-            .map(|v| {
-                v.downcast::<CFString>()
-                    .map(|s| s.to_string())
-                    .ok_or_else(|| io::Error::other("Invalid ProxyAutoConfigURLString"))
-            })
-            .transpose()?;
-        Ok(PacSettings { mode, url })
+        pac_from_dictionary(&dict)
     }
 
     fn write(&self, settings: &PacSettings) -> io::Result<()> {
@@ -189,25 +215,7 @@ impl PacStore for Session {
             return Err(io::Error::other("Cannot lock network preferences; check permissions"));
         }
         let dict = self.dictionary(&prefs)?;
-        let copy = unsafe { CFDictionaryCreateMutableCopy(std::ptr::null(), 0, dict.as_concrete_TypeRef()) };
-        let mut copy: CFMutableDictionary<CFString, CFType> =
-            unsafe { CFMutableDictionary::wrap_under_create_rule(copy) };
-        for (key, value) in [
-            (
-                "ProxyAutoConfigEnable",
-                settings.mode.map(|v| CFNumber::from(v).as_CFType()),
-            ),
-            (
-                "ProxyAutoConfigURLString",
-                settings.url.as_ref().map(|v| CFString::new(v).as_CFType()),
-            ),
-        ] {
-            let key = CFString::new(key);
-            match value {
-                Some(value) => copy.set(key, value),
-                None => copy.remove(key),
-            }
-        }
+        let copy = updated_pac_dictionary(&dict, settings);
         let path = CFString::new(&self.path);
         if unsafe {
             SCPreferencesPathSetValue(
@@ -250,6 +258,47 @@ mod tests {
         ]
     }
 
+    #[test]
+    fn applying_and_removing_pac_preserves_unrelated_network_settings() {
+        let original = dictionary(&manual(8080, 8080));
+        let previous = pac_from_dictionary(&original).unwrap();
+        let installed = PacSettings {
+            mode: auto_mode(),
+            url: Some("http://127.0.0.1:3129/proxy.pac".into()),
+        };
+        let changed = updated_pac_dictionary(&original, &installed).to_immutable();
+        assert!(pac_from_dictionary(&changed).unwrap() == installed);
+        assert!(
+            matches!(read_settings(&changed).unwrap(), SystemProxyMode::Pac {url} if Some(url.as_str()) == installed.url.as_deref())
+        );
+        let restored = updated_pac_dictionary(&changed, &previous).to_immutable();
+        assert!(pac_from_dictionary(&restored).unwrap() == previous);
+        assert!(
+            matches!(read_settings(&restored).unwrap(), SystemProxyMode::Manual {host, port: 8080, ..} if host == "proxy.example")
+        );
+    }
+    #[test]
+    fn pac_snapshot_distinguishes_absent_disabled_and_invalid_values() {
+        let missing = pac_from_dictionary(&dictionary(&[])).unwrap();
+        assert!(missing.mode.is_none() && missing.url.is_none());
+        let saved = dictionary(&[
+            ("ProxyAutoConfigEnable", CFNumber::from(0).as_CFType()),
+            (
+                "ProxyAutoConfigURLString",
+                CFString::new("https://config.example/previous.pac").as_CFType(),
+            ),
+        ]);
+        let snapshot = pac_from_dictionary(&saved).unwrap();
+        assert_eq!(snapshot.mode, Some(0));
+        assert_eq!(snapshot.url.as_deref(), Some("https://config.example/previous.pac"));
+        assert!(
+            pac_from_dictionary(&dictionary(&[(
+                "ProxyAutoConfigURLString",
+                CFNumber::from(1).as_CFType()
+            )]))
+            .is_err()
+        );
+    }
     #[test]
     fn direct_and_wpad_only_do_not_enable_a_proxy() {
         assert!(matches!(

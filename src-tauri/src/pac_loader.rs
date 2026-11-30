@@ -137,6 +137,22 @@ mod tests {
     use super::*;
 
     #[tokio::test]
+    async fn rejects_unsupported_sources_and_invalid_script_encoding() {
+        for (source, expected) in [("proxy.pac", "unknown"), ("ftp://host/proxy.pac", "ftp")] {
+            assert!(
+                matches!(load_str(source).await, Err(LoaderError::LoadingMethodSelection { selector }) if selector == expected)
+            );
+        }
+        let path = std::env::temp_dir().join(format!("rs-invalid-{}.pac", std::process::id()));
+        std::fs::write(&path, [0xff]).unwrap();
+        let url = tauri::Url::from_file_path(&path).unwrap();
+        let result = load_script(url.as_str()).await;
+        std::fs::remove_file(path).unwrap();
+        assert!(
+            matches!(result, Err(LoaderError::Loading { source, .. }) if source.kind() == io::ErrorKind::InvalidData)
+        );
+    }
+    #[tokio::test]
     async fn loads_encoded_urls_and_legacy_literal_paths() {
         let path = std::env::temp_dir().join(format!("rs-proxy-{} espace %20 #.pac", std::process::id()));
         std::fs::write(&path, "PAC content").unwrap();

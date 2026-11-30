@@ -23,7 +23,7 @@ export class ServerStatusComponent implements OnInit {
   });
 
   message = computed(() => {
-    let s = this.status();
+    const s = this.status();
     switch (s) {
       case "fail":
         return "Server disconnected";
@@ -48,6 +48,6 @@ export class ServerStatusComponent implements OnInit {
         repeat(),
         takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe((status) => this.status.set(status));
+      .subscribe((status) => { this.status.set(status); });
   }
 }

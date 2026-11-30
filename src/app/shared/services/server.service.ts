@@ -14,7 +14,7 @@ export class ServerService {
   startProxyPacServer(config: ProxyPacServerConfig) {
     return this.commandService
       .startProxyPacServer(config)
-      .then((_) => {
+      .then(() => {
         this.isProxyPacServerStarted.set(true);
         this.snackService.open("Proxy pac server started successfully", "Close", {
           panelClass: ["app-snackbar"],
@@ -34,14 +34,14 @@ export class ServerService {
   stopProxyPacServer() {
     this.commandService
       .stopProxyPacServer()
-      .then((_) => {
+      .then(() => {
         this.isProxyPacServerStarted.set(false);
         this.snackService.open("Proxy pac server stopped successfully", "Close", {
           panelClass: ["app-snackbar"],
           duration: 4000,
         });
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
         this.snackService.open(parseError(err), "Close", {
           panelClass: ["app-snackbar", "fail"],
           duration: 4000,
@@ -52,14 +52,14 @@ export class ServerService {
   startProxyServer(config: ProxyServerConfig) {
     return this.commandService
       .startProxyServer(config)
-      .then((_) => {
+      .then(() => {
         this.isProxyServerStarted.set(true);
         this.snackService.open("Proxy server started successfully", "Close", {
           panelClass: ["app-snackbar"],
           duration: 4000,
         });
       })
-      .catch((err) =>
+      .catch((err: unknown) =>
         this.snackService.open(parseError(err), "Close", {
           panelClass: ["app-snackbar", "fail"],
           duration: 4000,
@@ -70,14 +70,14 @@ export class ServerService {
   stopProxyServer() {
     this.commandService
       .stopProxyServer()
-      .then((_) => {
+      .then(() => {
         this.isProxyServerStarted.set(false);
         this.snackService.open("Proxy server stopped successfully", "Close", {
           panelClass: ["app-snackbar"],
           duration: 4000,
         });
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
         this.snackService.open(parseError(err), "Close", {
           panelClass: ["app-snackbar", "fail"],
           duration: 4000,

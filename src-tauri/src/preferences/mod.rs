@@ -130,9 +130,11 @@ fn preferences_dir() -> io::Result<PathBuf> {
 }
 
 pub fn load_preferences() -> Result<Option<Preferences>, PreferencesError> {
-    let path = preferences_dir()?.join("settings.json");
+    read_preferences(&preferences_dir()?.join("settings.json"))
+}
 
-    let bytes = match std::fs::read(&path) {
+fn read_preferences(path: &std::path::Path) -> Result<Option<Preferences>, PreferencesError> {
+    let bytes = match std::fs::read(path) {
         Ok(bytes) => bytes,
         Err(err) if err.kind() == io::ErrorKind::NotFound => {
             return Ok(None);
@@ -177,6 +179,27 @@ pub async fn save_preferences(app: &AppHandle, preferences: &Preferences) -> Res
 mod tests {
     use super::*;
 
+    #[test]
+    fn distinguishes_missing_corrupt_and_saved_preferences() {
+        let path = std::env::temp_dir().join(format!("rs-proxy-settings-{}.json", std::process::id()));
+        assert!(read_preferences(&path).unwrap().is_none());
+        std::fs::write(&path, "{").unwrap();
+        assert!(matches!(
+            read_preferences(&path),
+            Err(PreferencesError::ParsingPreferences(_))
+        ));
+        let mut saved = Preferences::default();
+        let tray = saved.categories[0]
+            .parameters
+            .iter_mut()
+            .find(|p| p.id == ParameterId::MinimizeToTray)
+            .unwrap();
+        tray.value = ParameterValue::Bool(true);
+        std::fs::write(&path, serde_json::to_vec(&saved).unwrap()).unwrap();
+        let result = read_preferences(&path);
+        std::fs::remove_file(path).unwrap();
+        assert!(result.unwrap().unwrap().minimize_to_tray());
+    }
     #[test]
     fn merges_saved_values_with_current_catalogue() {
         let mut saved = Preferences::default();
