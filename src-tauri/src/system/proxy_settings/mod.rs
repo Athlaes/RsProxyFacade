@@ -66,12 +66,29 @@ impl<S: PacStore> Override<S> {
     }
 }
 
+struct ManagedPac<S>(Option<Override<S>>);
+
+impl<S> Default for ManagedPac<S> {
+    fn default() -> Self {
+        Self(None)
+    }
+}
+
 #[derive(Default)]
-pub struct SystemPac(Option<Override<platform::Session>>);
+pub struct SystemPac(ManagedPac<platform::Session>);
 
 impl SystemPac {
+    pub fn restore(&mut self) -> io::Result<()> {
+        self.0.restore()
+    }
+
     pub fn apply(&mut self, address: SocketAddr) -> io::Result<()> {
-        let store = platform::Session::open()?;
+        self.0.apply_with(platform::Session::open()?, address)
+    }
+}
+
+impl<S: PacStore> ManagedPac<S> {
+    fn apply_with(&mut self, store: S, address: SocketAddr) -> io::Result<()> {
         let previous = store.read()?;
         let installed = PacSettings {
             mode: platform::auto_mode(),
@@ -122,6 +139,25 @@ mod tests {
     }
 
     #[test]
+    fn applies_listener_pac_and_only_tracks_changes_it_owns() {
+        let address = "127.0.0.1:3129".parse().unwrap();
+        let previous = PacSettings {
+            mode: Default::default(),
+            url: None,
+        };
+        let mut pac = ManagedPac::default();
+        pac.apply_with(RefCell::new(previous.clone()), address).unwrap();
+        let change = pac.0.as_ref().unwrap();
+        assert!(change.previous == previous);
+        let installed = change.store.read().unwrap();
+        assert!(installed.mode == platform::auto_mode());
+        assert_eq!(installed.url.as_deref(), Some("http://127.0.0.1:3129/proxy.pac"));
+        pac.restore().unwrap();
+        assert!(pac.0.is_none());
+        pac.apply_with(RefCell::new(installed), address).unwrap();
+        assert!(pac.0.is_none());
+    }
+    #[test]
     fn restores_previous_pac_but_preserves_external_edits() {
         let installed = PacSettings {
             mode: platform::auto_mode(),
@@ -164,23 +200,36 @@ mod tests {
         let mut server = result.unwrap();
         let url = tauri::Url::parse(&exposed_url(server.address)).unwrap();
         assert_eq!(url.host_str(), Some("127.0.0.1"));
-        let mut client = tokio::net::TcpStream::connect((url.host_str().unwrap(), url.port().unwrap()))
-            .await
-            .unwrap();
-        client
-            .write_all(
-                format!(
-                    "GET {} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
-                    url.path()
+        assert_eq!(crate::pac_loader::load_str(url.as_str()).await.unwrap(), script);
+        let missing = url.join("/missing").unwrap();
+        let Err(crate::pac_loader::LoaderError::Loading { source, .. }) =
+            crate::pac_loader::load_str(missing.as_str()).await
+        else {
+            panic!("expected HTTP loading error");
+        };
+        assert!(source.to_string().contains("404"));
+
+        for (method, status, header) in [
+            ("HEAD", "200", "content-type: application/x-ns-proxy-autoconfig"),
+            ("POST", "405", "allow: GET, HEAD"),
+        ] {
+            let mut client = tokio::net::TcpStream::connect(server.address).await.unwrap();
+            client
+                .write_all(
+                    format!("{method} /proxy.pac HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n").as_bytes(),
                 )
-                .as_bytes(),
-            )
-            .await
-            .unwrap();
-        let mut response = String::new();
-        client.read_to_string(&mut response).await.unwrap();
-        assert!(response.starts_with("HTTP/1.1 200"));
-        assert!(response.ends_with(script));
+                .await
+                .unwrap();
+            let mut response = String::new();
+            tokio::time::timeout(std::time::Duration::from_secs(5), client.read_to_string(&mut response))
+                .await
+                .unwrap()
+                .unwrap();
+            let (headers, body) = response.split_once("\r\n\r\n").unwrap();
+            assert!(headers.starts_with(&format!("HTTP/1.1 {status}")));
+            assert!(headers.lines().any(|line| line.eq_ignore_ascii_case(header)));
+            assert!(body.is_empty());
+        }
         server.shutdown().await.unwrap();
         assert_eq!(
             exposed_url("0.0.0.0:3129".parse().unwrap()),

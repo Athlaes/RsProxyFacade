@@ -72,22 +72,28 @@ pub(crate) fn read_system_proxy() -> Result<SystemProxyMode, SystemProxyError> {
     unsafe {
         WinHttpGetIEProxyConfigForCurrentUser(&mut native.0)
             .map_err(|error| SystemProxyError::ReadingSystem(Box::new(error)))?;
-        if let Some(url) = copy_string(native.0.lpszAutoConfigUrl)? {
+        decode_proxy(&native.0)
+    }
+}
+
+// All non-null string pointers must remain valid through this call.
+unsafe fn decode_proxy(native: &WINHTTP_CURRENT_USER_IE_PROXY_CONFIG) -> Result<SystemProxyMode, SystemProxyError> {
+    unsafe {
+        if let Some(url) = copy_string(native.lpszAutoConfigUrl)? {
             return Ok(SystemProxyMode::Pac { url });
         }
-        if let Some(proxy) = copy_string(native.0.lpszProxy)? {
+        if let Some(proxy) = copy_string(native.lpszProxy)? {
             let (host, port) = parse_proxy(&proxy)?;
             return Ok(SystemProxyMode::Manual {
                 host,
                 port,
-                bypass: copy_string(native.0.lpszProxyBypass)?.unwrap_or_default(),
+                bypass: copy_string(native.lpszProxyBypass)?.unwrap_or_default(),
             });
         }
     }
     // Automatic discovery (fAutoDetect / WPAD) is deliberately ignored for now.
     Ok(SystemProxyMode::Direct)
 }
-
 pub(super) type Mode = u32;
 pub(super) fn auto_mode() -> Mode {
     PROXY_TYPE_DIRECT | PROXY_TYPE_AUTO_PROXY_URL
@@ -186,6 +192,29 @@ impl PacStore for Session {
 mod tests {
     use super::*;
 
+    #[test]
+    fn pac_precedes_manual_proxy_and_bypass_survives_utf16_conversion() {
+        let wide = |value: &str| value.encode_utf16().chain([0]).collect::<Vec<_>>();
+        let mut pac = wide("https://config.example/réseau.pac");
+        let mut proxy = wide("proxy.example:8123");
+        let mut bypass = wide("<local>;*.example");
+        let mut config = WINHTTP_CURRENT_USER_IE_PROXY_CONFIG::default();
+        // The backing buffers outlive every decode and are not owned by WinHTTP.
+        assert!(matches!(
+            unsafe { decode_proxy(&config) }.unwrap(),
+            SystemProxyMode::Direct
+        ));
+        config.lpszProxy = PWSTR(proxy.as_mut_ptr());
+        config.lpszProxyBypass = PWSTR(bypass.as_mut_ptr());
+        assert!(
+            matches!(unsafe { decode_proxy(&config) }.unwrap(), SystemProxyMode::Manual {host,port:8123,bypass}
+            if host == "proxy.example" && bypass == "<local>;*.example")
+        );
+        config.lpszAutoConfigUrl = PWSTR(pac.as_mut_ptr());
+        assert!(
+            matches!(unsafe { decode_proxy(&config) }.unwrap(), SystemProxyMode::Pac {url} if url == "https://config.example/réseau.pac")
+        );
+    }
     #[test]
     fn absent_native_strings_are_supported() {
         assert_eq!(unsafe { copy_string(PWSTR::null()) }.unwrap(), None);

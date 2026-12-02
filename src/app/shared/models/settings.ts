@@ -12,11 +12,11 @@ export interface Preferences {
   categories: Category[];
 }
 
-export type Category = {
+export interface Category {
   id: string;
   label: string;
   parameters: Parameter[];
-};
+}
 
 export interface Parameter {
   type: "bool" | "array";

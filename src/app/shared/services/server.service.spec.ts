@@ -6,7 +6,7 @@ import { ServerService } from "./server.service";
 
 describe("ServerService startup errors", () => {
   const open = vi.fn();
-  const commands = { startProxyServer: vi.fn(), startProxyPacServer: vi.fn() };
+  const commands = { startProxyServer: vi.fn(), startProxyPacServer: vi.fn(), stopProxyServer: vi.fn(), stopProxyPacServer: vi.fn() };
   let service: ServerService;
 
   beforeEach(() => {
@@ -38,5 +38,25 @@ describe("ServerService startup errors", () => {
     commands.startProxyServer.mockRejectedValue({ unexpected: true });
     await service.startProxyServer({ host: "localhost", port: 3128, proxyMode: "system" });
     expect(open.mock.calls[0][0]).toBe("Unknown error occured");
+  });
+  it("keeps a running proxy visible after a failed stop, then clears it after a successful retry", async () => {
+    commands.startProxyServer.mockResolvedValue({});
+    await service.startProxyServer({ host: "localhost", port: 3128, proxyMode: "direct" });
+    commands.stopProxyServer.mockRejectedValueOnce("Stop failed").mockResolvedValueOnce("ok");
+    service.stopProxyServer();
+    await vi.waitFor(() => { expect(open).toHaveBeenCalledWith("Stop failed", "Close", expect.anything()); });
+    expect(service.isProxyServerStarted()).toBe(true);
+    service.stopProxyServer();
+    await vi.waitFor(() => { expect(service.isProxyServerStarted()).toBe(false); });
+  });
+
+  it("tracks the PAC listener independently of the proxy listener", async () => {
+    commands.startProxyPacServer.mockResolvedValue("ok");
+    commands.stopProxyPacServer.mockResolvedValue("ok");
+    expect(await service.startProxyPacServer({ host: "localhost", port: 3129, pacUrl: "file:///proxy.pac" })).toBe(true);
+    expect(service.isProxyPacServerStarted()).toBe(true);
+    expect(service.isProxyServerStarted()).toBe(false);
+    service.stopProxyPacServer();
+    await vi.waitFor(() => { expect(service.isProxyPacServerStarted()).toBe(false); });
   });
 });

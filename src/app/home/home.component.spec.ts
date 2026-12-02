@@ -24,7 +24,7 @@ describe('HomeComponent', () => {
 });
 
 describe('Automatic server startup', () => {
-  afterEach(() => localStorage.clear());
+  afterEach(() => { localStorage.clear(); });
 
   it.each([true, false])('waits for the exposed PAC server (PAC succeeds: %s)', async succeeds => {
     localStorage.setItem('server_form_proxy_mode', 'Pac');
@@ -37,24 +37,24 @@ describe('Automatic server startup', () => {
       failPac = reject;
     });
     const commands = {
-      getPreferences: async () => ({ categories: [{ parameters: [{ id: 'startProxyServerOnAppStart', value: true }] }] }),
-      getProxyServerStatus: async () => 'fail',
-      getPacServerStatus: async () => 'fail',
+      getPreferences: vi.fn().mockResolvedValue({ categories: [{ parameters: [{ id: 'startProxyServerOnAppStart', value: true }] }] }),
+      getProxyServerStatus: vi.fn().mockResolvedValue('fail'),
+      getPacServerStatus: vi.fn().mockResolvedValue('fail'),
       startProxyPacServer: vi.fn(() => pacResult),
       startProxyServer: vi.fn().mockResolvedValue({}),
     };
     TestBed.configureTestingModule({ imports: [HomeComponent], providers: [{ provide: CommandService, useValue: commands }] });
     const fixture = TestBed.createComponent(HomeComponent);
     fixture.detectChanges();
-    await vi.waitFor(() => expect(commands.startProxyPacServer).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => { expect(commands.startProxyPacServer).toHaveBeenCalledTimes(1); });
     expect(commands.startProxyServer).not.toHaveBeenCalled();
     if (succeeds) finishPac('started');
     else failPac('PAC startup failed');
     await fixture.whenStable();
     if (succeeds) {
-      await vi.waitFor(() => expect(commands.startProxyServer).toHaveBeenCalledWith({
+      await vi.waitFor(() => { expect(commands.startProxyServer).toHaveBeenCalledWith({
         host: 'localhost', port: 3128, proxyMode: { pac: { url: 'http://localhost:3129/proxy.pac' } },
-      }));
+      }); });
     } else {
       expect(commands.startProxyServer).not.toHaveBeenCalled();
     }

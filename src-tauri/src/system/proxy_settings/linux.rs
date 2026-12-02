@@ -123,33 +123,38 @@ impl Session {
 
 impl PacStore for Session {
     fn read(&self) -> io::Result<PacSettings> {
-        let proxy = pac_settings().map_err(io::Error::other)?;
-        let get = |key| proxy.user_value(key).and_then(|value| value.get::<String>());
-        Ok(PacSettings {
-            mode: get("mode"),
-            url: get("autoconfig-url"),
-        })
+        read_pac(&pac_settings().map_err(io::Error::other)?)
     }
-
     fn write(&self, config: &PacSettings) -> io::Result<()> {
-        let proxy = pac_settings().map_err(io::Error::other)?;
-        proxy.delay();
-        for (key, value) in [("autoconfig-url", &config.url), ("mode", &config.mode)] {
-            if !proxy.is_writable(key) {
-                return Err(io::Error::other(format!("GSettings key {key} is locked")));
-            }
-            match value {
-                Some(s) => proxy.set_string(key, s).map_err(io::Error::other)?,
-                None => proxy.reset(key),
-            }
-        }
-        proxy.apply();
-        gio::Settings::sync();
-        if self.read()? != *config {
-            return Err(io::Error::other("GNOME did not apply the PAC settings"));
-        }
-        Ok(())
+        write_pac(&pac_settings().map_err(io::Error::other)?, config)
     }
+}
+
+fn read_pac(proxy: &Settings) -> io::Result<PacSettings> {
+    let get = |key| proxy.user_value(key).and_then(|value| value.get::<String>());
+    Ok(PacSettings {
+        mode: get("mode"),
+        url: get("autoconfig-url"),
+    })
+}
+
+fn write_pac(proxy: &Settings, config: &PacSettings) -> io::Result<()> {
+    proxy.delay();
+    for (key, value) in [("autoconfig-url", &config.url), ("mode", &config.mode)] {
+        if !proxy.is_writable(key) {
+            return Err(io::Error::other(format!("GSettings key {key} is locked")));
+        }
+        match value {
+            Some(s) => proxy.set_string(key, s).map_err(io::Error::other)?,
+            None => proxy.reset(key),
+        }
+    }
+    proxy.apply();
+    gio::Settings::sync();
+    if read_pac(proxy)? != *config {
+        return Err(io::Error::other("GNOME did not apply the PAC settings"));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -164,6 +169,28 @@ mod tests {
         assert!(!supported_desktop(""));
     }
 
+    #[test]
+    fn pac_override_round_trips_and_resets_user_values() {
+        let source = SettingsSchemaSource::default().unwrap();
+        let backend = gio::memory_settings_backend_new();
+        let proxy = settings(
+            &source,
+            Some(&backend),
+            "org.gnome.system.proxy",
+            &["mode", "autoconfig-url"],
+        )
+        .unwrap();
+        let original = read_pac(&proxy).unwrap();
+        assert!(original.url.is_none() && original.mode.is_none());
+        let installed = PacSettings {
+            mode: auto_mode(),
+            url: Some("http://127.0.0.1:3129/proxy.pac".into()),
+        };
+        write_pac(&proxy, &installed).unwrap();
+        assert!(read_pac(&proxy).unwrap() == installed);
+        write_pac(&proxy, &original).unwrap();
+        assert!(read_pac(&proxy).unwrap() == original);
+    }
     // Uses real GSettings with a private memory backend; never writes desktop preferences.
     // Requires the gsettings-desktop-schemas package on the test host.
     #[test]

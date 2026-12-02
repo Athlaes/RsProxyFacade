@@ -8,8 +8,6 @@ import { MatSlideToggleModule } from "@angular/material/slide-toggle";
 import { CommandService, parseError } from "../../../services/command.service";
 import { Category, ParameterName, ParameterValue, Preferences } from "../../../models/settings";
 import { MatSnackBar } from "@angular/material/snack-bar";
-import { toSignal } from "@angular/core/rxjs-interop";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 
 type PreferencesForm = FormGroup<Record<ParameterName, FormControl<ParameterValue>>>;
 
@@ -37,9 +35,13 @@ export class SettingsComponent implements OnInit {
 
   readonly settings = signal<Preferences | undefined>(undefined);
 
-  async ngOnInit(): Promise<void> {
+  ngOnInit(): void {
+    void this.loadPreferences();
+  }
+
+  private async loadPreferences(): Promise<void> {
     try {
-      let preferences = await this.commandService.getPreferences();
+      const preferences = await this.commandService.getPreferences();
       this.settings.set(preferences);
       this.selectedCategorie.set(preferences.categories[0]);
       this.settingsForm.set(this.buildForm(preferences));
@@ -50,7 +52,7 @@ export class SettingsComponent implements OnInit {
   }
 
   private buildForm(preferences: Preferences): PreferencesForm {
-    let entries = preferences.categories.flatMap((c) => c.parameters.map((p) => [p.id, p.value] as const));
+    const entries = preferences.categories.flatMap((c) => c.parameters.map((p) => [p.id, p.value] as const));
     const values = Object.fromEntries(entries) as Record<ParameterName, ParameterValue>;
     return new FormBuilder().nonNullable.group<Record<ParameterName, ParameterValue>>(values);
   }
@@ -58,7 +60,7 @@ export class SettingsComponent implements OnInit {
   private formToPreferences(): Preferences {
     const preferences = this.settings();
     const form = this.settingsForm();
-    let raw = this.settingsForm()?.getRawValue();
+    const raw = this.settingsForm()?.getRawValue();
 
     if (!preferences || !form) {
       throw new Error("Preferences not yet loaded");
@@ -84,13 +86,13 @@ export class SettingsComponent implements OnInit {
   save() {
     this.commandService
       .setPreferences(this.formToPreferences())
-      .then((_) =>
+      .then(() =>
         this.snackService.open("Successfully saved parameter", "Close", {
           panelClass: ["app-snack-bar"],
           duration: 2000,
         }),
       )
-      .catch((err) => this.snackService.open(parseError(err), "Close", { panelClass: ["app-snack-bar", "fail"] }));
+      .catch((err: unknown) => this.snackService.open(parseError(err), "Close", { panelClass: ["app-snack-bar", "fail"] }));
   }
 
   close() {

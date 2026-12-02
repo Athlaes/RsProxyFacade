@@ -342,3 +342,55 @@ async fn early_407_stops_upload_without_retry() {
     fixture.await.unwrap();
     server.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn rejects_listener_loops_for_http_and_connect() {
+    let mut proxy = start(ProxyModeCommand::Direct).await;
+    let listener = proxy.listener_address();
+    for target in [format!("GET http://{listener}/"), format!("CONNECT {listener}")] {
+        let response = exchange(&proxy, &format!("{target} HTTP/1.1\r\nHost: {listener}\r\n\r\n")).await;
+        assert!(response.starts_with("HTTP/1.1 403"), "{response}");
+    }
+    proxy.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn rejects_https_forwarding_and_connect_without_port() {
+    let mut proxy = start(ProxyModeCommand::Direct).await;
+    for target in ["GET https://example.invalid/", "CONNECT example.invalid"] {
+        let response = exchange(&proxy, &format!("{target} HTTP/1.1\r\nHost: example.invalid\r\n\r\n")).await;
+        assert!(response.starts_with("HTTP/1.1 400"), "{response}");
+    }
+    proxy.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn failed_upstream_responses_do_not_open_a_tunnel_or_upgrade() {
+    let upstream = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut proxy = start(manual(upstream.local_addr().unwrap(), "")).await;
+    for (request, reply, expected) in [
+        ("CONNECT target.invalid:443", "504 Gateway Timeout", "504"),
+        ("CONNECT target.invalid:443", "403 Forbidden", "502"),
+        ("GET http://target.invalid/", "101 Switching Protocols", "502"),
+        ("GET http://target.invalid/", "", "502"),
+    ] {
+        let fixture = async {
+            let (mut stream, _) = upstream.accept().await.unwrap();
+            headers(&mut stream).await;
+            if !reply.is_empty() {
+                stream
+                    .write_all(format!("HTTP/1.1 {reply}\r\nContent-Length: 0\r\n\r\n").as_bytes())
+                    .await
+                    .unwrap();
+            }
+        };
+        let request = format!("{request} HTTP/1.1\r\nHost: target.invalid\r\n\r\n");
+        let (response, ()) = timeout(Duration::from_secs(5), async {
+            tokio::join!(exchange(&proxy, &request), fixture)
+        })
+        .await
+        .unwrap();
+        assert!(response.starts_with(&format!("HTTP/1.1 {expected}")), "{response}");
+    }
+    proxy.shutdown().await.unwrap();
+}

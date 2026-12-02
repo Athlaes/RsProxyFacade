@@ -1,8 +1,8 @@
-import { Component, computed, effect, signal } from "@angular/core";
+import { Component, effect } from "@angular/core";
 import { PanelSectionComponent } from "../../shared/components/design-system/expansion-panel/panel-section/panel-section.component";
 import { ExpansionPanelComponent } from "../../shared/components/design-system/expansion-panel/expansion-panel.component";
 import { MatFormFieldModule } from "@angular/material/form-field";
-import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from "@angular/forms";
+import { FormBuilder, FormControl, ReactiveFormsModule, Validators } from "@angular/forms";
 import { MatIconModule } from "@angular/material/icon";
 import { MatInputModule } from "@angular/material/input";
 import { MatButtonModule } from "@angular/material/button";
@@ -14,13 +14,13 @@ import { debounceTime } from "rxjs";
 import { toSignal } from "@angular/core/rxjs-interop";
 import { BadgeStatus } from "../../shared/components/design-system/badge/badge.component";
 import { ServerService } from "../../shared/services/server.service";
-import { integerValidator } from "../../shared/config/validators";
+import { integerValidator, requiredValidator } from "../../shared/config/validators";
 
-type CreateProxyPacForm = {
+interface CreateProxyPacForm {
   host: FormControl<string>;
   port: FormControl<number>;
   pacUrl: FormControl<string>;
-};
+}
 
 @Component({
   imports: [
@@ -45,15 +45,15 @@ export class PacServerComponent {
   createProxyPacForm = new FormBuilder().group<CreateProxyPacForm>({
     host: new FormControl(localStorage.getItem("server_pac_form_host") ?? "localhost", {
       nonNullable: true,
-      validators: [Validators.required],
+      validators: [requiredValidator],
     }),
     port: new FormControl(Number(localStorage.getItem("server_pac_form_port") ?? "3129"), {
       nonNullable: true,
-      validators: [Validators.required, Validators.max(65535), Validators.min(1), integerValidator],
+      validators: [requiredValidator, Validators.max(65535), Validators.min(1), integerValidator],
     }),
     pacUrl: new FormControl(localStorage.getItem("server_pac_form_proxy_pac_url") ?? "", {
       nonNullable: true,
-      validators: [Validators.required],
+      validators: [requiredValidator],
     }),
   });
   private readonly createProxyPacFormChange = toSignal(this.createProxyPacForm.valueChanges.pipe(debounceTime(500)));
@@ -67,7 +67,7 @@ export class PacServerComponent {
   });
 
   private disableFormWhenStarted = effect(() => {
-    if (this.serverService.isProxyPacServerStarted() === true) {
+    if (this.serverService.isProxyPacServerStarted()) {
       this.createProxyPacForm.disable();
     } else {
       this.createProxyPacForm.enable();

@@ -5,7 +5,7 @@ const themeOptions: ThemeOptions[] = ["light", "dark", "auto"];
 
 @Service()
 export class ThemeService {
-  private _theme = signal<ThemeOptions>((localStorage.getItem("themeMode") as ThemeOptions) ?? "auto");
+  private _theme = signal<ThemeOptions>((localStorage.getItem("themeMode") as ThemeOptions | null) ?? "auto");
   currentTheme = this._theme.asReadonly();
 
   next_theme() {

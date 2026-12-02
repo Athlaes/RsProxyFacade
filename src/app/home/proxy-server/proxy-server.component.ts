@@ -1,4 +1,4 @@
-import { Component, effect, inject, signal } from "@angular/core";
+import { Component, effect, inject } from "@angular/core";
 import { toSignal } from "@angular/core/rxjs-interop";
 import { FormBuilder, FormControl, FormGroup, FormsModule, ReactiveFormsModule, Validators } from "@angular/forms";
 import { MatSnackBar } from "@angular/material/snack-bar";
@@ -17,11 +17,11 @@ import { PanelSectionComponent } from "../../shared/components/design-system/exp
 import { BadgeStatus } from "../../shared/components/design-system/badge/badge.component";
 import { MatSlideToggleModule } from "@angular/material/slide-toggle";
 import { ServerService } from "../../shared/services/server.service";
-import { integerValidator } from "../../shared/config/validators";
+import { integerValidator, requiredValidator } from "../../shared/config/validators";
 
 type ProxyModeOptions = "Direct" | "System" | "Manual" | "Pac";
 
-type CreateProxyForm = {
+interface CreateProxyForm {
   host: FormControl<string>;
   port: FormControl<number>;
   proxyMode: FormControl<ProxyModeOptions>;
@@ -30,7 +30,7 @@ type CreateProxyForm = {
   proxyBypass: FormControl<string>;
   proxyPacUrl: FormControl<string>;
   useExposedPacServer: FormControl<boolean>;
-};
+}
 
 @Component({
   imports: [
@@ -60,17 +60,17 @@ export class ProxyServerComponent {
   createProxyForm: FormGroup<CreateProxyForm> = new FormBuilder().group({
     host: new FormControl(localStorage.getItem("server_form_host") ?? "localhost", {
       nonNullable: true,
-      validators: [Validators.required],
+      validators: [requiredValidator],
     }),
     port: new FormControl(Number(localStorage.getItem("server_form_port") ?? "3128"), {
       nonNullable: true,
-      validators: [Validators.max(65535), Validators.min(1), Validators.required, integerValidator],
+      validators: [Validators.max(65535), Validators.min(1), requiredValidator, integerValidator],
     }),
     proxyMode: new FormControl<ProxyModeOptions>(
-      (localStorage.getItem("server_form_proxy_mode") as ProxyModeOptions) ?? "Direct",
+      (localStorage.getItem("server_form_proxy_mode") as ProxyModeOptions | null) ?? "Direct",
       {
         nonNullable: true,
-        validators: [Validators.required],
+        validators: [requiredValidator],
       },
     ),
     proxyHost: new FormControl(localStorage.getItem("server_form_proxy_host") ?? "", {
@@ -98,7 +98,7 @@ export class ProxyServerComponent {
   private readonly exposedPacUrlChange = toSignal(this.createProxyForm.controls.useExposedPacServer.valueChanges);
 
   private readonly forcePacUrlWhenExposedIsTrue = effect(() => {
-    let exposedPacUrl = this.exposedPacUrlChange();
+    const exposedPacUrl = this.exposedPacUrlChange();
     if (exposedPacUrl) {
       this.syncExposedPacUrl();
     } else {
@@ -107,7 +107,7 @@ export class ProxyServerComponent {
   });
 
   private disableFormWhenStarted = effect(() => {
-    if (this.serverService.isProxyServerStarted() === true) {
+    if (this.serverService.isProxyServerStarted()) {
       this.createProxyForm.disable();
     } else {
       this.createProxyForm.enable();
@@ -117,13 +117,13 @@ export class ProxyServerComponent {
   private readonly syncWithLocalStorage = effect(() => {
     if (!this.createProxyFormChange()) return;
     const proxyForm = this.createProxyForm.getRawValue();
-    localStorage.setItem("server_form_host", proxyForm?.host ?? "");
-    localStorage.setItem("server_form_port", (proxyForm?.port ?? 3128).toString());
-    localStorage.setItem("server_form_proxy_host", proxyForm?.proxyHost ?? "");
-    localStorage.setItem("server_form_proxy_port", (proxyForm?.proxyPort ?? "1").toString());
-    localStorage.setItem("server_form_proxy_bypass", (proxyForm?.proxyBypass ?? "").toString());
-    localStorage.setItem("server_form_proxy_pac_url", proxyForm?.proxyPacUrl ?? "");
-    localStorage.setItem("server_form_proxy_use_exposed_pac_server", String(proxyForm?.useExposedPacServer ?? false));
+    localStorage.setItem("server_form_host", proxyForm.host);
+    localStorage.setItem("server_form_port", String((proxyForm.port as number | null) ?? 3128));
+    localStorage.setItem("server_form_proxy_host", proxyForm.proxyHost);
+    localStorage.setItem("server_form_proxy_port", String((proxyForm.proxyPort as number | null) ?? 1));
+    localStorage.setItem("server_form_proxy_bypass", proxyForm.proxyBypass);
+    localStorage.setItem("server_form_proxy_pac_url", proxyForm.proxyPacUrl);
+    localStorage.setItem("server_form_proxy_use_exposed_pac_server", String(proxyForm.useExposedPacServer));
   });
 
   usesExposedPac(): boolean {
@@ -151,23 +151,23 @@ export class ProxyServerComponent {
 
   updateProxyModeControl(tabEvent: MatTabChangeEvent) {
     const controls = this.createProxyForm.controls;
-    controls["proxyMode"].setValue(this.proxyModeTabs[tabEvent.index]);
+    controls.proxyMode.setValue(this.proxyModeTabs[tabEvent.index]);
     switch (this.proxyModeTabs[tabEvent.index]) {
       case "Direct":
       case "System":
-        controls.proxyPacUrl.removeValidators([Validators.required]);
-        controls.proxyHost.removeValidators([Validators.required]);
-        controls.proxyPort.removeValidators([Validators.required]);
+        controls.proxyPacUrl.removeValidators([requiredValidator]);
+        controls.proxyHost.removeValidators([requiredValidator]);
+        controls.proxyPort.removeValidators([requiredValidator]);
         break;
       case "Pac":
-        controls.proxyPacUrl.addValidators([Validators.required]);
-        controls.proxyHost.removeValidators([Validators.required]);
-        controls.proxyPort.removeValidators([Validators.required]);
+        controls.proxyPacUrl.addValidators([requiredValidator]);
+        controls.proxyHost.removeValidators([requiredValidator]);
+        controls.proxyPort.removeValidators([requiredValidator]);
         break;
       case "Manual":
-        controls.proxyPacUrl.removeValidators([Validators.required]);
-        controls.proxyHost.addValidators([Validators.required]);
-        controls.proxyPort.addValidators([Validators.required]);
+        controls.proxyPacUrl.removeValidators([requiredValidator]);
+        controls.proxyHost.addValidators([requiredValidator]);
+        controls.proxyPort.addValidators([requiredValidator]);
     }
     for (const control of [controls.proxyHost, controls.proxyPort, controls.proxyPacUrl]) {
       control.updateValueAndValidity({ emitEvent: false });
@@ -199,12 +199,12 @@ export class ProxyServerComponent {
     }
 
     const proxyConfig = this.toProxyConfig(this.createProxyForm);
-    this.serverService.startProxyServer(proxyConfig);
+    void this.serverService.startProxyServer(proxyConfig);
   }
 
   getInitialTabIndex() {
     const index = this.proxyModeTabs.indexOf(
-      (localStorage.getItem("server_form_proxy_mode") as ProxyModeOptions) ?? "Direct",
+      (localStorage.getItem("server_form_proxy_mode") as ProxyModeOptions | null) ?? "Direct",
     );
     this.updateProxyModeControl({ index } as MatTabChangeEvent);
     return index;
