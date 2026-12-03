@@ -1,6 +1,6 @@
 use display_error_chain::ErrorChainExt;
 use serde::{Deserialize, Serialize};
-use tauri::Manager;
+use tauri::{App, Manager};
 use tokio::sync::Mutex;
 use tracing::error;
 use tracing_subscriber::EnvFilter;
@@ -31,24 +31,7 @@ pub fn run() {
         .init();
     tauri::Builder::default()
         .plugin(tauri_plugin_autostart::Builder::new().build())
-        .setup(|app| {
-            let saved = preferences::load_preferences();
-            let preferences = match saved {
-                Ok(Some(preferences)) => {
-                    if let Err(err) = preferences::applier::apply_preferences(app.handle(), &preferences) {
-                        error!("{}", err.chain());
-                    }
-                    preferences
-                }
-                Ok(None) => Preferences::default(),
-                Err(err) => {
-                    error!("{}", err.chain());
-                    Preferences::default()
-                }
-            };
-            app.manage(Mutex::new(AppState::new(preferences)));
-            Ok(())
-        })
+        .setup(setup_app)
         .on_window_event(tray::on_window_event)
         .on_tray_icon_event(tray::on_tray_icon_event)
         .on_menu_event(tray::on_menu_event)
@@ -71,4 +54,23 @@ pub fn run() {
                 state.blocking_lock().restore_system_settings();
             }
         });
+}
+
+fn setup_app(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
+    let saved = preferences::load_preferences();
+    let preferences = match saved {
+        Ok(Some(preferences)) => {
+            if let Err(err) = preferences::applier::apply_preferences(app.handle(), &preferences) {
+                error!("{}", err.chain());
+            }
+            preferences
+        }
+        Ok(None) => Preferences::default(),
+        Err(err) => {
+            error!("{}", err.chain());
+            Preferences::default()
+        }
+    };
+    app.manage(Mutex::new(AppState::new(preferences)));
+    Ok(())
 }
