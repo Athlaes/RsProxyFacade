@@ -57,10 +57,20 @@ pub fn run() {
 }
 
 fn setup_app(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
-    let saved = preferences::load_preferences();
-    let preferences = match saved {
+    let preferences = startup_preferences(preferences::load_preferences(), |preferences| {
+        preferences::applier::apply_preferences(app.handle(), preferences)
+    });
+    app.manage(Mutex::new(AppState::new(preferences)));
+    Ok(())
+}
+
+fn startup_preferences(
+    saved: Result<Option<Preferences>, preferences::PreferencesError>,
+    apply: impl FnOnce(&Preferences) -> Result<(), preferences::applier::ApplierError>,
+) -> Preferences {
+    match saved {
         Ok(Some(preferences)) => {
-            if let Err(err) = preferences::applier::apply_preferences(app.handle(), &preferences) {
+            if let Err(err) = apply(&preferences) {
                 error!("{}", err.chain());
             }
             preferences
@@ -70,7 +80,35 @@ fn setup_app(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
             error!("{}", err.chain());
             Preferences::default()
         }
-    };
-    app.manage(Mutex::new(AppState::new(preferences)));
-    Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn startup_uses_defaults_when_preferences_are_missing_or_unreadable() {
+        let unreadable = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        for saved in [Ok(None), Err(unreadable.into())] {
+            let preferences = startup_preferences(saved, |_| panic!("no saved preferences to apply"));
+            assert_eq!(
+                serde_json::to_value(preferences).unwrap(),
+                serde_json::to_value(Preferences::default()).unwrap()
+            );
+        }
+    }
+
+    #[test]
+    fn startup_applies_and_keeps_saved_preferences() {
+        let saved = Preferences { categories: Vec::new() };
+        let mut applied = false;
+        let preferences = startup_preferences(Ok(Some(saved)), |preferences| {
+            assert!(preferences.categories.is_empty());
+            applied = true;
+            Ok(())
+        });
+        assert!(applied);
+        assert!(preferences.categories.is_empty());
+    }
 }
