@@ -12,6 +12,18 @@
 - [x] Fiabiliser le fonctionnement du proxy en mode PAC (sans authentification)
 - [x] Faire fonctionner les settings prévus
 - [x] Mettre en place le ci/cd avec signature du binaire + release github
+- [ ] Signer les binaires
+- [ ] Activer TCP_NODELAY sur les connexions entrantes et sortantes
+- [ ] Amélioration du système d'évaluation du proxy_pac
+  - Causes probables :
+    - Le clonage de PacScript.
+    - Moteur javascript chargé à chaque requête 
+    - L'évaluation du JavaScript via QuickJS.
+    - Les éventuelles résolutions DNS effectuées par le PAC.
+    - La planification d'une tâche dans le pool de threads bloquants de Tokio.
+    - L'absence de cache des résultats de résolution dans RsProxyFacade.
+- [ ] Mises en caches des résultats PAC
+- [ ] Timeout, circuit breaker 
 - [ ] Permettre le démarrage du serveur proxy sur le port 0
 - [ ] Mettre en place cd pour la release winget
 - [ ] Ajouter un testeur de flux
