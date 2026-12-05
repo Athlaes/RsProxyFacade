@@ -1,13 +1,13 @@
 name: Release
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   prepare:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.versions.outputs.version }}
@@ -135,3 +135,10 @@ jobs:
           fi
           gh release upload "$TAG" installers/* --clobber
           gh release edit "$TAG" --draft=false
+      - name: Submit WinGet update
+        uses: vedantmgoyal9/winget-releaser@4ffc7888bffd451b357355dc214d43bb9f23917e # v2
+        with:
+          identifier: Athlaes.rs-proxy-facade
+          release-tag: ${{ needs.prepare.outputs.version }}
+          installers-regex: '_x64-setup\.exe$'
+          token: ${{ secrets.WINGET_TOKEN }}
