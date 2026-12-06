@@ -7,8 +7,12 @@ use proxy_watch::{
 };
 use std::net::IpAddr;
 use thiserror::Error;
+use tokio::sync::Mutex;
 
-use crate::proxy::server::{ProxyMode, ProxyServerConfig};
+use crate::proxy::{
+    resolver_cache::ResolverCache,
+    server::{ProxyMode, ProxyServerConfig},
+};
 use crate::system::proxy_settings::SystemProxyError;
 
 #[derive(Error, Debug)]
@@ -31,6 +35,7 @@ pub enum TargetResolveError {
     PacTask(#[from] tokio::task::JoinError),
 }
 
+#[derive(Clone, Debug)]
 pub enum ResolvedDestination {
     Direct,
     HttpProxy { host: String, port: u16 },
@@ -39,11 +44,12 @@ pub enum ResolvedDestination {
 pub async fn resolve_destination(
     req: &Request<Incoming>,
     config: &ProxyServerConfig,
+    cache: &Mutex<ResolverCache>,
 ) -> Result<Vec<ResolvedDestination>, TargetResolveError> {
     match &config.proxy_mode {
         ProxyMode::Direct => resolve_direct(req.uri()),
         ProxyMode::Manual { host, port, bypass } => resolve_manual(req.uri(), host, port, bypass),
-        ProxyMode::Pac { pac_file, .. } => resolve_pac(pac_file, req.uri(), req.method()).await,
+        ProxyMode::Pac { pac_file, .. } => resolve_pac(pac_file, req.uri(), req.method(), cache).await,
     }
 }
 
@@ -161,6 +167,7 @@ async fn resolve_pac(
     pac_content: &PacScript,
     uri: &Uri,
     method: &Method,
+    cache: &Mutex<ResolverCache>,
 ) -> Result<Vec<ResolvedDestination>, TargetResolveError> {
     let authority = uri.authority().ok_or(TargetResolveError::InvalidPacDestination)?;
 
@@ -182,6 +189,11 @@ async fn resolve_pac(
     };
 
     let url = proxy_watch::Url::parse(&destination).map_err(|_| TargetResolveError::InvalidPacDestination)?;
+
+    if let Some(routes) = cache.lock().await.get(url.as_str()) {
+        return Ok(routes.to_vec());
+    }
+    let key = url.as_str().to_owned();
 
     // L'évaluation JavaScript est synchrone. Libérer le worker Tokio
     // pendant son exécution permet aux autres connexions de progresser.
@@ -210,6 +222,7 @@ async fn resolve_pac(
             other => tracing::warn!(candidate = ?other, "Skipping unsupported PAC proxy protocol"),
         }
     }
+    cache.lock().await.store(key, &routes);
     Ok(routes)
 }
 
