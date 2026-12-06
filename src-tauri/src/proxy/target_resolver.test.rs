@@ -108,8 +108,10 @@ fn manual_resolution_applies_bypass_to_http_and_connect() {
 #[tokio::test]
 async fn cached_pac_result_is_reused_only_for_the_evaluated_url() {
     let cache = Mutex::new(ResolverCache::default());
-    let direct = PacScript::new("function FindProxyForURL() { return 'DIRECT'; }".to_owned());
-    let failing = PacScript::new("function FindProxyForURL() { throw new Error('unexpected evaluation'); }".to_owned());
+    let direct = Arc::new(PacScript::new("function FindProxyForURL() { return 'DIRECT'; }"));
+    let failing = Arc::new(PacScript::new(
+        "function FindProxyForURL() { throw new Error('unexpected evaluation'); }",
+    ));
     let uri = "http://example.org/path?q=1".parse().unwrap();
     resolve_pac(&direct, &uri, &Method::GET, &cache).await.unwrap();
     let routes = resolve_pac(&failing, &uri, &Method::GET, &cache).await.unwrap();

@@ -69,7 +69,7 @@ pub enum ProxyMode {
     Pac {
         url: String,
         #[serde(skip_serializing)]
-        pac_file: PacScript,
+        pac_file: Arc<PacScript>,
     },
 }
 
@@ -108,7 +108,7 @@ impl ProxyMode {
             ProxyModeCommand::System => ProxyMode::from_system(read_system_proxy()?).await?,
             ProxyModeCommand::Pac { url } => ProxyMode::Pac {
                 url: url.clone(),
-                pac_file: pac_loader::load_script(&url).await?,
+                pac_file: Arc::new(pac_loader::load_script(&url).await?),
             },
         })
     }
@@ -118,7 +118,7 @@ impl ProxyMode {
             SystemProxyMode::Direct => ProxyMode::Direct,
             SystemProxyMode::Pac { url } => ProxyMode::Pac {
                 url: url.clone(),
-                pac_file: pac_loader::load_script(&url).await?,
+                pac_file: Arc::new(pac_loader::load_script(&url).await?),
             },
             SystemProxyMode::Manual { host, port, bypass } => ProxyMode::Manual { host, port, bypass },
         })

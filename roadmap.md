@@ -12,9 +12,11 @@
 - [x] Fiabiliser le fonctionnement du proxy en mode PAC (sans authentification)
 - [x] Faire fonctionner les settings prévus
 - [x] Mettre en place le ci/cd avec signature du binaire + release github
-- [ ] Activer TCP_NODELAY sur les connexions entrantes et sortantes
+- [x] Mettre en place cd pour la release winget
+- [x] Activer TCP_NODELAY sur les connexions entrantes et sortantes
+- [x] Amélioration du système d'évaluation du proxy_pac
+- [x] Mises en caches des résultats PAC
 - [ ] Signer les binaires
-- [ ] Amélioration du système d'évaluation du proxy_pac
   - Causes probables :
     - Le clonage de PacScript.
     - Moteur javascript chargé à chaque requête 
@@ -22,10 +24,7 @@
     - Les éventuelles résolutions DNS effectuées par le PAC.
     - La planification d'une tâche dans le pool de threads bloquants de Tokio.
     - L'absence de cache des résultats de résolution dans RsProxyFacade.
-- [ ] Mises en caches des résultats PAC
-- [ ] Timeout, circuit breaker 
 - [ ] Permettre le démarrage du serveur proxy sur le port 0
-- [ ] Mettre en place cd pour la release winget
 - [ ] Ajouter un testeur de flux
 - [ ] Améliorer les logs du proxy et produire un logfile
 - [ ] Ajouter des TU / TI

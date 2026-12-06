@@ -5,7 +5,7 @@ use proxy_watch::{
     ProxyStep,
     pac::{self, PacPolicy, PacScript},
 };
-use std::net::IpAddr;
+use std::{net::IpAddr, sync::Arc};
 use thiserror::Error;
 use tokio::sync::Mutex;
 
@@ -164,7 +164,7 @@ fn wildcard_matches(host: &str, pattern: &str) -> bool {
 }
 
 async fn resolve_pac(
-    pac_content: &PacScript,
+    pac_content: &Arc<PacScript>,
     uri: &Uri,
     method: &Method,
     cache: &Mutex<ResolverCache>,
@@ -197,7 +197,7 @@ async fn resolve_pac(
 
     // L'évaluation JavaScript est synchrone. Libérer le worker Tokio
     // pendant son exécution permet aux autres connexions de progresser.
-    let script = pac_content.clone();
+    let script = Arc::clone(pac_content);
     let steps = tokio::task::spawn_blocking(move || pac::evaluate(&script, &url, &PacPolicy::new())).await??;
 
     let mut routes = Vec::new();
