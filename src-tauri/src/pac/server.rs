@@ -105,6 +105,12 @@ impl ProxyPacServer {
                         break;
                     }
                 };
+                stream.set_nodelay(true).unwrap_or_else(|err| {
+                    error!(
+                        "Couldn't activate nodelay on listening pac server stream: {}",
+                        err.chain()
+                    )
+                });
                 debug!(%peer, "Accepted PAC client connection");
                 let io = TokioIo::new(stream);
                 let server_config = Arc::clone(&config);

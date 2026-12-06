@@ -12,8 +12,8 @@
 - [x] Fiabiliser le fonctionnement du proxy en mode PAC (sans authentification)
 - [x] Faire fonctionner les settings prévus
 - [x] Mettre en place le ci/cd avec signature du binaire + release github
-- [ ] Signer les binaires
 - [ ] Activer TCP_NODELAY sur les connexions entrantes et sortantes
+- [ ] Signer les binaires
 - [ ] Amélioration du système d'évaluation du proxy_pac
   - Causes probables :
     - Le clonage de PacScript.

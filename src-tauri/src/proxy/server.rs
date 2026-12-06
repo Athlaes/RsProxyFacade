@@ -180,6 +180,12 @@ impl ProxyServer {
                         break;
                     }
                 };
+                stream.set_nodelay(true).unwrap_or_else(|err| {
+                    error!(
+                        "Couldn't activate nodelay on listening proxy server stream: {}",
+                        err.chain()
+                    )
+                });
                 debug!(%peer, "Accepted proxy client connection");
                 let io = TokioIo::new(stream);
                 let connection_runtime = runtime.clone();
@@ -460,6 +466,15 @@ impl ProxyServer {
         }
         TcpStream::connect(addresses.as_slice())
             .await
+            .and_then(|stream| {
+                stream.set_nodelay(true).unwrap_or_else(|err| {
+                    error!(
+                        "Couldn't activate nodelay on outgoing proxy server stream: {}",
+                        err.chain()
+                    )
+                });
+                Ok(stream)
+            })
             .map_err(Self::connection_error_status)
     }
 
