@@ -93,7 +93,7 @@ mod tests {
             .unwrap();
         let unreadable = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
         for saved in [Ok(None), Err(unreadable.into())] {
-            let preferences = startup_preferences(&app.handle(), saved);
+            let preferences = startup_preferences(app.handle(), saved);
             assert_eq!(
                 serde_json::to_value(preferences).unwrap(),
                 serde_json::to_value(Preferences::default()).unwrap()

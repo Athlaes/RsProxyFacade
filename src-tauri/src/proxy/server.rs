@@ -470,14 +470,13 @@ impl ProxyServer {
         }
         TcpStream::connect(addresses.as_slice())
             .await
-            .and_then(|stream| {
+            .inspect(|stream| {
                 stream.set_nodelay(true).unwrap_or_else(|err| {
                     error!(
                         "Couldn't activate nodelay on outgoing proxy server stream: {}",
                         err.chain()
                     )
                 });
-                Ok(stream)
             })
             .map_err(Self::connection_error_status)
     }

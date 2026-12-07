@@ -172,7 +172,7 @@ pub async fn save_preferences(app: &AppHandle, preferences: &Preferences) -> Res
 
     tokio::fs::write(dir.join("settings.json"), json)
         .await
-        .map_err(|err| PreferencesError::WrittingPreferencesFile(err))
+        .map_err(PreferencesError::WrittingPreferencesFile)
 }
 
 #[cfg(test)]

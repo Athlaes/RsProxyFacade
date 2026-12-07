@@ -11,6 +11,7 @@
 - [x] Mettre en place le fonctionnement du proxy en mode PAC avec récupération du fichier via url "http://" / "https://" (sans authentification)
 - [x] Fiabiliser le fonctionnement du proxy en mode PAC (sans authentification)
 - [x] Faire fonctionner les settings prévus
+- [x] Ajouter des TU / TI
 - [x] Mettre en place le ci/cd avec signature du binaire + release github
 - [x] Mettre en place cd pour la release winget
 - [x] Activer TCP_NODELAY sur les connexions entrantes et sortantes
@@ -20,6 +21,5 @@
 - [ ] Permettre le démarrage du serveur proxy sur le port 0 ainsi que l'affichage des paramètres avec lesquels le serveur a été démarré
 - [ ] Ajouter un testeur de flux
 - [ ] Améliorer les logs du proxy et produire un logfile
-- [ ] Ajouter des TU / TI
 - [ ] Trouver un moteur js persistant (ou créer si vraiment introuvable)
 - [ ] Fiabiliser l'authentification (Basic, NTLM, Windows Session, etc.), permettre à l'utilisateur de saisir username et password dans l'UI, lorsque la méthode d'authentification du serveur le permet, ce couple username / password sera utilisé, si une erreur d'authentification ou si la méthode d'authentification ne permet pas d'authentifier l'utilisateur avec un couple user/password, l'utilisateur sera invité à saisir les informations manquantes une seule et unique nouvelle fois avant de provoquer l'échec définitif de processus.
