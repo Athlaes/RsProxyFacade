@@ -14,18 +14,12 @@
 - [x] Mettre en place le ci/cd avec signature du binaire + release github
 - [x] Mettre en place cd pour la release winget
 - [x] Activer TCP_NODELAY sur les connexions entrantes et sortantes
-- [x] Amélioration du système d'évaluation du proxy_pac
 - [x] Mises en caches des résultats PAC
+- [x] Amélioration du système d'évaluation du proxy_pac
 - [ ] Signer les binaires
-  - Causes probables :
-    - Le clonage de PacScript.
-    - Moteur javascript chargé à chaque requête 
-    - L'évaluation du JavaScript via QuickJS.
-    - Les éventuelles résolutions DNS effectuées par le PAC.
-    - La planification d'une tâche dans le pool de threads bloquants de Tokio.
-    - L'absence de cache des résultats de résolution dans RsProxyFacade.
-- [ ] Permettre le démarrage du serveur proxy sur le port 0
+- [ ] Permettre le démarrage du serveur proxy sur le port 0 ainsi que l'affichage des paramètres avec lesquels le serveur a été démarré
 - [ ] Ajouter un testeur de flux
 - [ ] Améliorer les logs du proxy et produire un logfile
 - [ ] Ajouter des TU / TI
+- [ ] Trouver un moteur js persistant (ou créer si vraiment introuvable)
 - [ ] Fiabiliser l'authentification (Basic, NTLM, Windows Session, etc.), permettre à l'utilisateur de saisir username et password dans l'UI, lorsque la méthode d'authentification du serveur le permet, ce couple username / password sera utilisé, si une erreur d'authentification ou si la méthode d'authentification ne permet pas d'authentifier l'utilisateur avec un couple user/password, l'utilisateur sera invité à saisir les informations manquantes une seule et unique nouvelle fois avant de provoquer l'échec définitif de processus.
