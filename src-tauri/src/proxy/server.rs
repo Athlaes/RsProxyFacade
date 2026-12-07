@@ -2,6 +2,7 @@ use std::{future::Future, net::SocketAddr, sync::Arc};
 
 use crate::commands::ProxyModeCommand;
 use crate::pac_loader;
+use crate::proxy::resolver_cache::ResolverCache;
 use crate::proxy::target_resolver::{self, ResolvedDestination};
 use crate::system::proxy_settings::{SystemProxyError, SystemProxyMode, read_system_proxy};
 use crate::{ExecutionStatus, commands::ProxyServerCommand};
@@ -11,6 +12,7 @@ use hyper::{Method, Request, Response, body::Bytes, client, server, service::ser
 use hyper_util::rt::TokioIo;
 use proxy_watch::pac::PacScript;
 use serde::Serialize;
+use tokio::sync::Mutex;
 use tokio::{
     io,
     net::{TcpListener, TcpStream, ToSocketAddrs, lookup_host},
@@ -67,12 +69,13 @@ pub enum ProxyMode {
     Pac {
         url: String,
         #[serde(skip_serializing)]
-        pac_file: PacScript,
+        pac_file: Arc<PacScript>,
     },
 }
 
 // Shared by the listener, HTTP connections and CONNECT tunnels.
 struct ProxyRuntime {
+    resolver_cache: Mutex<ResolverCache>,
     listener: SocketAddr,
     cancel: CancellationToken,
     tasks: TaskTracker,
@@ -105,7 +108,7 @@ impl ProxyMode {
             ProxyModeCommand::System => ProxyMode::from_system(read_system_proxy()?).await?,
             ProxyModeCommand::Pac { url } => ProxyMode::Pac {
                 url: url.clone(),
-                pac_file: pac_loader::load_script(&url).await?,
+                pac_file: Arc::new(pac_loader::load_script(&url).await?),
             },
         })
     }
@@ -115,7 +118,7 @@ impl ProxyMode {
             SystemProxyMode::Direct => ProxyMode::Direct,
             SystemProxyMode::Pac { url } => ProxyMode::Pac {
                 url: url.clone(),
-                pac_file: pac_loader::load_script(&url).await?,
+                pac_file: Arc::new(pac_loader::load_script(&url).await?),
             },
             SystemProxyMode::Manual { host, port, bypass } => ProxyMode::Manual { host, port, bypass },
         })
@@ -157,6 +160,7 @@ impl ProxyServer {
         debug!(%address, "Proxy listener bound");
         let cancel = CancellationToken::new();
         let runtime = Arc::new(ProxyRuntime {
+            resolver_cache: Mutex::new(ResolverCache::default()),
             listener: address,
             cancel: cancel.clone(),
             tasks: TaskTracker::new(),
@@ -180,6 +184,12 @@ impl ProxyServer {
                         break;
                     }
                 };
+                stream.set_nodelay(true).unwrap_or_else(|err| {
+                    error!(
+                        "Couldn't activate nodelay on listening proxy server stream: {}",
+                        err.chain()
+                    )
+                });
                 debug!(%peer, "Accepted proxy client connection");
                 let io = TokioIo::new(stream);
                 let connection_runtime = runtime.clone();
@@ -236,7 +246,7 @@ impl ProxyServer {
         runtime: Arc<ProxyRuntime>,
     ) -> Result<Response<BoxBody<Bytes, hyper::Error>>, hyper::Error> {
         req.headers_mut().remove(http::header::PROXY_AUTHORIZATION);
-        let routes = match target_resolver::resolve_destination(&req, &config).await {
+        let routes = match target_resolver::resolve_destination(&req, &config, &runtime.resolver_cache).await {
             Ok(routes) => routes,
             Err(_) => {
                 warn!("Failed to resolve proxy routes");
@@ -460,6 +470,14 @@ impl ProxyServer {
         }
         TcpStream::connect(addresses.as_slice())
             .await
+            .inspect(|stream| {
+                stream.set_nodelay(true).unwrap_or_else(|err| {
+                    error!(
+                        "Couldn't activate nodelay on outgoing proxy server stream: {}",
+                        err.chain()
+                    )
+                });
+            })
             .map_err(Self::connection_error_status)
     }
 
