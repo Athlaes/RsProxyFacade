@@ -143,7 +143,12 @@ impl ProxyServer {
     pub async fn new(command: ProxyServerCommand) -> Result<Self, ProxyServerError> {
         info!("Starting proxy server on http://{}:{}", &command.host, &command.port);
         let mut config = ProxyServerConfig::new(command).await?;
-        let listener = TcpListener::bind((config.host.clone(), config.port))
+        let host = if config.host.eq_ignore_ascii_case("localhost") {
+            "127.0.0.1"
+        } else {
+            target_resolver::unbracket(&config.host)
+        };
+        let listener = TcpListener::bind((host, config.port))
             .await
             .map_err(|err| ProxyServerError::Binding {
                 host: config.host.to_string(),
