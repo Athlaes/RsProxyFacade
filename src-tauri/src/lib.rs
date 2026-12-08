@@ -48,7 +48,7 @@ fn init_logging() {
         Ok(file) => subscriber.with_writer(io::stdout.and(file)).init(),
         Err(err) => {
             subscriber.with_writer(io::stdout).init();
-            error!("File logging unavailable: {err}");
+            error!(error = %err.chain(), "File logging unavailable");
         }
     }
 }
@@ -97,13 +97,13 @@ fn startup_preferences(
     match saved {
         Ok(Some(preferences)) => {
             if let Err(err) = preferences::applier::apply_preferences(handle, &preferences) {
-                error!("{}", err.chain());
+                error!(error = %err.chain(), "Cannot apply saved preferences");
             }
             preferences
         }
         Ok(None) => Preferences::default(),
         Err(err) => {
-            error!("{}", err.chain());
+            error!(error = %err.chain(), "Cannot load saved preferences");
             Preferences::default()
         }
     }

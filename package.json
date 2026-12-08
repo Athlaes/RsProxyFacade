@@ -9,6 +9,7 @@
     "watch": "ng build --watch --configuration development",
     "tauri": "tauri",
     "tauri:dev": "set \"RUST_LOG=debug\" && tauri dev",
+    "tauri:build": "set \"RUST_LOG=debug\" && tauri build --no-bundle",
     "lint": "ng lint"
   },
   "private": true,

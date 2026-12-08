@@ -100,17 +100,14 @@ impl ProxyPacServer {
                 let (stream, peer) = match accepted {
                     Ok(connection) => connection,
                     Err(err) => {
-                        error!("{}", err.chain());
+                        error!(error = %err.chain(), "Cannot accept PAC connection");
                         runtime.cancel.cancel();
                         break;
                     }
                 };
-                stream.set_nodelay(true).unwrap_or_else(|err| {
-                    error!(
-                        "Couldn't activate nodelay on listening pac server stream: {}",
-                        err.chain()
-                    )
-                });
+                stream.set_nodelay(true).unwrap_or_else(
+                    |err| error!(error = %err.chain(), "Couldn't activate nodelay on listening pac server stream"),
+                );
                 debug!(%peer, "Accepted PAC client connection");
                 let io = TokioIo::new(stream);
                 let server_config = Arc::clone(&config);
@@ -133,7 +130,7 @@ impl ProxyPacServer {
                         _ = cancel.cancelled() => {},
                         result = connection => {
                             if let Err(err) = result {
-                                warn!(%err, "PAC client connection failed");
+                                warn!(error = %err.chain(), "PAC client connection failed");
                             }
                         },
                     }
