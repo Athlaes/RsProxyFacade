@@ -17,9 +17,9 @@
 - [x] Activer TCP_NODELAY sur les connexions entrantes et sortantes
 - [x] Mises en caches des résultats PAC
 - [x] Amélioration du système d'évaluation du proxy_pac
+- [ ] Améliorer les logs du proxy et produire un logfile
 - [ ] Signer les binaires
 - [ ] Permettre le démarrage du serveur proxy sur le port 0 ainsi que l'affichage des paramètres avec lesquels le serveur a été démarré
 - [ ] Ajouter un testeur de flux
-- [ ] Améliorer les logs du proxy et produire un logfile
 - [ ] Trouver un moteur js persistant (ou créer si vraiment introuvable)
 - [ ] Fiabiliser l'authentification (Basic, NTLM, Windows Session, etc.), permettre à l'utilisateur de saisir username et password dans l'UI, lorsque la méthode d'authentification du serveur le permet, ce couple username / password sera utilisé, si une erreur d'authentification ou si la méthode d'authentification ne permet pas d'authentifier l'utilisateur avec un couple user/password, l'utilisateur sera invité à saisir les informations manquantes une seule et unique nouvelle fois avant de provoquer l'échec définitif de processus.
