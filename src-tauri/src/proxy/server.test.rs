@@ -5,6 +5,21 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::time::timeout;
 
 #[tokio::test]
+async fn listener_uses_ipv4_for_localhost_and_honors_explicit_ipv6() {
+    for (host, expected) in [("localhost", "127.0.0.1"), ("[::1]", "::1")] {
+        let mut server = ProxyServer::new(ProxyServerCommand {
+            host: host.into(),
+            port: 0,
+            proxy_mode: ProxyModeCommand::Direct,
+        })
+        .await
+        .unwrap();
+        assert_eq!(server.listener_address().ip().to_string(), expected);
+        server.shutdown().await.unwrap();
+    }
+}
+
+#[tokio::test]
 async fn failed_candidate_falls_back_to_the_next_proxy_before_direct() {
     let available = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = available.local_addr().unwrap();
