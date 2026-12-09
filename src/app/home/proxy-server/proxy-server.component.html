@@ -1,8 +1,8 @@
 <app-expansion-panel class="app-expansion-panel">
-    <div expansionPanelHeader>Proxy Server</div>
+    <div expansionPanelHeader>Local proxy</div>
     <form class="app-form-container" [formGroup]="createProxyForm">
         <app-panel-section>
-            <div panelSectionHeader>Server configuration</div>
+            <div panelSectionHeader>Local proxy address</div>
             <div class="app-form-row">
                 <mat-form-field class="full-length">
                     <mat-label>Host</mat-label>
@@ -16,7 +16,7 @@
             </div>
         </app-panel-section>
         <app-panel-section>
-            <div panelSectionHeader>Target configuration</div>
+            <div panelSectionHeader>Connection mode</div>
             <mat-tab-group
                 class="app-tab-group"
                 [selectedIndex]="getInitialTabIndex()"
@@ -40,10 +40,11 @@
                             </div>
                             <div class="app-form-row">
                                 <mat-form-field class="full-length">
-                                    <mat-label>Bypass</mat-label>
+                                    <mat-label>Proxy exceptions</mat-label>
                                     <textarea
                                         type="text"
                                         matInput
+                                        placeholder="localhost;.github.com;.company.private.com"
                                         [formControl]="createProxyForm.controls.proxyBypass"
                                         rows="1"
                                     ></textarea>
