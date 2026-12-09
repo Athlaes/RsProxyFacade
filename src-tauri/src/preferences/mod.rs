@@ -46,36 +46,36 @@ impl Default for Preferences {
     fn default() -> Self {
         let global = Category {
             id: "global".to_string(),
-            label: "Global".to_string(),
+            label: "General".to_string(),
             parameters: vec![
                 Parameter {
                     id: ParameterId::StartAppOnOsStart,
-                    label: "Start app on OS start".to_string(),
+                    label: "Launch the app at sign-in".to_string(),
                     value: ParameterValue::Bool(false),
                 },
                 Parameter {
                     id: ParameterId::StartPacServerOnAppStart,
-                    label: "Start proxy pac server when app start".to_string(),
+                    label: "Start the PAC server when the app opens".to_string(),
                     value: ParameterValue::Bool(false),
                 },
                 Parameter {
                     id: ParameterId::StartProxyServerOnAppStart,
-                    label: "Start proxy server when app start".to_string(),
+                    label: "Start the proxy server when the app opens".to_string(),
                     value: ParameterValue::Bool(false),
                 },
                 Parameter {
                     id: ParameterId::MinimizeToTray,
-                    label: "Minimize to taskbar on minimize".to_string(),
+                    label: "Minimize to the system tray".to_string(),
                     value: ParameterValue::Bool(false),
                 },
                 Parameter {
                     id: ParameterId::SetSystemHttpEnvVarToRsProxyFacade,
-                    label: "Set HTTP_PROXY and HTTPS_PROXY while the proxy server is running".to_string(),
+                    label: "Set HTTP_PROXY and HTTPS_PROXY to the local proxy while it runs".to_string(),
                     value: ParameterValue::Bool(false),
                 },
                 Parameter {
                     id: ParameterId::ForceSystemToUseExposedProxyPac,
-                    label: "Force system to use exposed proxy pac when server is started".to_string(),
+                    label: "Use the local PAC script in system proxy settings while the PAC server runs".to_string(),
                     value: ParameterValue::Bool(false),
                 },
             ],

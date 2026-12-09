@@ -92,7 +92,9 @@ export class SettingsComponent implements OnInit {
           duration: 2000,
         }),
       )
-      .catch((err: unknown) => this.snackService.open(parseError(err), "Close", { panelClass: ["app-snack-bar", "fail"] }));
+      .catch((err: unknown) =>
+        this.snackService.open(parseError(err), "Close", { panelClass: ["app-snack-bar", "fail"] }),
+      );
   }
 
   close() {
