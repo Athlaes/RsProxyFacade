@@ -76,7 +76,7 @@ pub enum ProxyMode {
 // Shared by the listener, HTTP connections and CONNECT tunnels.
 struct ProxyRuntime {
     resolver_cache: Mutex<ResolverCache>,
-    listener: SocketAddr,
+    listeners: Vec<SocketAddr>,
     cancel: CancellationToken,
     tasks: TaskTracker,
 }
@@ -137,17 +137,18 @@ impl ProxyServerConfig {
 
 impl ProxyServer {
     pub fn listener_address(&self) -> SocketAddr {
-        self.runtime.listener
+        self.runtime.listeners[0]
     }
 
     pub async fn new(command: ProxyServerCommand) -> Result<Self, ProxyServerError> {
         let mut config = ProxyServerConfig::new(command).await?;
-        let host = if config.host.as_str().eq_ignore_ascii_case("localhost") {
+        let localhost = config.host.eq_ignore_ascii_case("localhost");
+        let host = if localhost {
             "127.0.0.1"
         } else {
             target_resolver::unbracket(&config.host)
         };
-        info!("Starting proxy server on http://{}:{}", host, config.port);
+
         let listener = TcpListener::bind((host, config.port))
             .await
             .map_err(|err| ProxyServerError::Binding {
@@ -162,11 +163,26 @@ impl ProxyServer {
             source: err,
         })?;
         config.port = address.port();
-        debug!(%address, "Proxy listener bound");
+        let mut listeners = vec![address];
+        let ipv6 = if localhost {
+            let address = SocketAddr::from((std::net::Ipv6Addr::LOCALHOST, config.port));
+            let socket = TcpListener::bind(address)
+                .await
+                .map_err(|source| ProxyServerError::Binding {
+                    host: "::1".into(),
+                    port: config.port,
+                    source,
+                })?;
+            listeners.push(address);
+            Some(socket)
+        } else {
+            None
+        };
+        info!(?listeners, "Proxy server listening");
         let cancel = CancellationToken::new();
         let runtime = Arc::new(ProxyRuntime {
             resolver_cache: Mutex::new(ResolverCache::default()),
-            listener: address,
+            listeners,
             cancel: cancel.clone(),
             tasks: TaskTracker::new(),
         });
@@ -179,7 +195,15 @@ impl ProxyServer {
                 let accepted = tokio::select! {
                     biased;
                     _ = runtime.cancel.cancelled() => break,
-                    accepted = listener.accept() => accepted,
+                    accepted = async {
+                        match &ipv6 {
+                            Some(ipv6) => tokio::select! {
+                                result = listener.accept() => result,
+                                result = ipv6.accept() => result,
+                            },
+                            None => listener.accept().await,
+                        }
+                    } => accepted,
                 };
                 let (stream, peer) = match accepted {
                     Ok(connection) => connection,
@@ -212,7 +236,7 @@ impl ProxyServer {
                     }
                 });
             }
-            drop(listener);
+            drop((listener, ipv6));
             runtime.tasks.close();
             runtime.tasks.wait().await;
         });
@@ -230,7 +254,7 @@ impl ProxyServer {
         {
             return Err(ProxyServerError::from(err));
         }
-        info!(listener = %self.runtime.listener, "Proxy server stopped");
+        info!(listener = %self.runtime.listeners[0], "Proxy server stopped");
         Ok(())
     }
 
@@ -271,7 +295,7 @@ impl ProxyServer {
         let destination_host = authority.host().trim_start_matches('[').trim_end_matches(']');
         let destination_port = authority.port_u16().unwrap_or(80);
         let (route, stream) =
-            match Self::connect_routes(routes, destination_host, destination_port, runtime.listener).await {
+            match Self::connect_routes(routes, destination_host, destination_port, &runtime.listeners).await {
                 Ok(selected) => selected,
                 Err(status) => return Ok(Self::error_response(status)),
             };
@@ -446,7 +470,7 @@ impl ProxyServer {
         routes: Vec<ResolvedDestination>,
         destination_host: &str,
         destination_port: u16,
-        listener: SocketAddr,
+        listeners: &[SocketAddr],
     ) -> Result<(ResolvedDestination, TcpStream), http::StatusCode> {
         let count = routes.len();
         let mut last_status = http::StatusCode::BAD_GATEWAY;
@@ -459,7 +483,7 @@ impl ProxyServer {
             };
             let attempt = index + 1;
             debug!(attempt, count, route = kind, port, "Trying route candidate");
-            match Self::connect_destination((host, port), listener).await {
+            match Self::connect_destination((host, port), listeners).await {
                 Ok(stream) => {
                     debug!(attempt, route = kind, peer = ?stream.peer_addr().ok(), "Route connected");
                     return Ok((route, stream));
@@ -475,7 +499,7 @@ impl ProxyServer {
 
     async fn connect_destination(
         address: impl ToSocketAddrs,
-        listener: SocketAddr,
+        listeners: &[SocketAddr],
     ) -> Result<TcpStream, http::StatusCode> {
         let addresses: Vec<_> = lookup_host(address)
             .await
@@ -483,7 +507,10 @@ impl ProxyServer {
             .collect();
         // Check all candidates before connecting. Reuse these IPs to avoid a
         // second DNS lookup returning an unchecked listener address.
-        if addresses.iter().any(|address| Self::is_listener(*address, listener)) {
+        if addresses
+            .iter()
+            .any(|address| listeners.iter().any(|listener| Self::is_listener(*address, *listener)))
+        {
             warn!("Blocked a destination pointing back to the proxy listener");
             return Err(http::StatusCode::FORBIDDEN);
         }
