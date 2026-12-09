@@ -17,9 +17,18 @@
 - [x] Activer TCP_NODELAY sur les connexions entrantes et sortantes
 - [x] Mises en caches des résultats PAC
 - [x] Amélioration du système d'évaluation du proxy_pac
-- [ ] Améliorer les logs du proxy et produire un logfile
-- [ ] Signer les binaires
-- [ ] Permettre le démarrage du serveur proxy sur le port 0 ainsi que l'affichage des paramètres avec lesquels le serveur a été démarré
+- [x] Améliorer les logs du proxy et produire un logfile
+- [x] Améliorer les termes utilisés danss l'ui
+- [ ] Ajouter des tooltip sur les icones
 - [ ] Ajouter un testeur de flux
-- [ ] Trouver un moteur js persistant (ou créer si vraiment introuvable)
+- [ ] Introduire la couleur jaunes dans les status, réserver rouge si erreur
+- [ ] Rendre les status des serveurs toujours visible
+- [ ] Mémoriser quelles panneaux sont étendus / plier et rendre le panneau pac plier par défaut
+- [ ] Réduire le padding latéral (24px ?) pour laisser de la place au champs proxy et pac url et garder une taille raisonnable pour les champs port
+- [ ] Ajouter bouton + dropzone pour configurer les urls pac
+- [ ] Permettre de changer la configuration même quand les serveurs sont démarrer (affichage d'un bouton refresh si les valeurs des proxy ont changé) (pas de changement de commandes tauri à faire)
+- [ ] Permettre de coller un host:port dans le champs host
+- [ ] Permettre de copier l'url et le port du serveur proxy démarré
+- [ ] Permettre le démarrage du serveur proxy sur le port 0 ainsi que l'affichage des paramètres avec lesquels le serveur a été démarré
+- [ ] Signer les binaires
 - [ ] Fiabiliser l'authentification (Basic, NTLM, Windows Session, etc.), permettre à l'utilisateur de saisir username et password dans l'UI, lorsque la méthode d'authentification du serveur le permet, ce couple username / password sera utilisé, si une erreur d'authentification ou si la méthode d'authentification ne permet pas d'authentifier l'utilisateur avec un couple user/password, l'utilisateur sera invité à saisir les informations manquantes une seule et unique nouvelle fois avant de provoquer l'échec définitif de processus.
