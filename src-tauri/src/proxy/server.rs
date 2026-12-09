@@ -254,7 +254,7 @@ impl ProxyServer {
         {
             return Err(ProxyServerError::from(err));
         }
-        info!(listener = %self.runtime.listeners[0], "Proxy server stopped");
+        info!(listener = %self.listener_address(), "Proxy server stopped");
         Ok(())
     }
 
@@ -478,7 +478,7 @@ impl ProxyServer {
             let (host, port, kind) = match &route {
                 ResolvedDestination::Direct => (destination_host, destination_port, "direct"),
                 ResolvedDestination::HttpProxy { host, port } => {
-                    (host.trim_start_matches('[').trim_end_matches(']'), *port, "http_proxy")
+                    (target_resolver::unbracket(host), *port, "http_proxy")
                 }
             };
             let attempt = index + 1;

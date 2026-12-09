@@ -130,7 +130,7 @@ fn matches_bypass(destination: &str, bypass: &str) -> Result<bool, TargetResolve
     Ok(matched)
 }
 
-pub(super) fn unbracket(host: &str) -> &str {
+pub fn unbracket(host: &str) -> &str {
     host.strip_prefix('[')
         .and_then(|host| host.strip_suffix(']'))
         .unwrap_or(host)

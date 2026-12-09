@@ -191,7 +191,7 @@ mod tests {
         let script = "function FindProxyForURL(url, host) { return 'DIRECT'; }";
         std::fs::write(&path, script).unwrap();
         let result = ProxyPacServer::new(PacServerCommand {
-            host: "127.0.0.1".into(),
+            host: "localhost".into(),
             port: 0,
             pac_url: tauri::Url::from_file_path(&path).unwrap().to_string(),
         })
@@ -201,6 +201,8 @@ mod tests {
         let url = tauri::Url::parse(&exposed_url(server.address)).unwrap();
         assert_eq!(url.host_str(), Some("127.0.0.1"));
         assert_eq!(crate::pac_loader::load_str(url.as_str()).await.unwrap(), script);
+        let ipv6 = std::net::SocketAddr::from((std::net::Ipv6Addr::LOCALHOST, server.address.port()));
+        assert_eq!(crate::pac_loader::load_str(&exposed_url(ipv6)).await.unwrap(), script);
         let missing = url.join("/missing").unwrap();
         let Err(crate::pac_loader::LoaderError::Loading { source, .. }) =
             crate::pac_loader::load_str(missing.as_str()).await
@@ -231,6 +233,9 @@ mod tests {
             assert!(body.is_empty());
         }
         server.shutdown().await.unwrap();
+        for address in [server.address, ipv6] {
+            assert!(tokio::net::TcpStream::connect(address).await.is_err());
+        }
         assert_eq!(
             exposed_url("0.0.0.0:3129".parse().unwrap()),
             "http://127.0.0.1:3129/proxy.pac"
