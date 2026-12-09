@@ -30,13 +30,10 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
         let app = window.app_handle().clone();
         if let Err(err) = app.run_on_main_thread(move || {
             if let Err(err) = hide_minimized_window(&window) {
-                error!(
-                    "Impossible de réduire la fenêtre dans la zone de notification : {}",
-                    err.chain()
-                );
+                error!(error = %err.chain(), "Impossible de réduire la fenêtre dans la zone de notification");
             }
         }) {
-            error!("{}", err.chain());
+            error!(error = %err.chain(), "Impossible de planifier la réduction de la fenêtre");
         }
     });
 }
@@ -100,7 +97,7 @@ fn restore_main_window(app: &AppHandle) {
             .and_then(|()| window.set_focus());
         match result {
             Ok(()) => drop(app.remove_tray_by_id(TRAY_ID)),
-            Err(err) => error!("Impossible de restaurer la fenêtre : {}", err.chain()),
+            Err(err) => error!(error = %err.chain(), "Impossible de restaurer la fenêtre"),
         }
     }
 }

@@ -76,7 +76,7 @@ pub enum ProxyMode {
 // Shared by the listener, HTTP connections and CONNECT tunnels.
 struct ProxyRuntime {
     resolver_cache: Mutex<ResolverCache>,
-    listener: SocketAddr,
+    listeners: Vec<SocketAddr>,
     cancel: CancellationToken,
     tasks: TaskTracker,
 }
@@ -137,17 +137,18 @@ impl ProxyServerConfig {
 
 impl ProxyServer {
     pub fn listener_address(&self) -> SocketAddr {
-        self.runtime.listener
+        self.runtime.listeners[0]
     }
 
     pub async fn new(command: ProxyServerCommand) -> Result<Self, ProxyServerError> {
-        info!("Starting proxy server on http://{}:{}", &command.host, &command.port);
         let mut config = ProxyServerConfig::new(command).await?;
-        let host = if config.host.eq_ignore_ascii_case("localhost") {
+        let localhost = config.host.eq_ignore_ascii_case("localhost");
+        let host = if localhost {
             "127.0.0.1"
         } else {
             target_resolver::unbracket(&config.host)
         };
+
         let listener = TcpListener::bind((host, config.port))
             .await
             .map_err(|err| ProxyServerError::Binding {
@@ -162,11 +163,26 @@ impl ProxyServer {
             source: err,
         })?;
         config.port = address.port();
-        debug!(%address, "Proxy listener bound");
+        let mut listeners = vec![address];
+        let ipv6 = if localhost {
+            let address = SocketAddr::from((std::net::Ipv6Addr::LOCALHOST, config.port));
+            let socket = TcpListener::bind(address)
+                .await
+                .map_err(|source| ProxyServerError::Binding {
+                    host: "::1".into(),
+                    port: config.port,
+                    source,
+                })?;
+            listeners.push(address);
+            Some(socket)
+        } else {
+            None
+        };
+        info!(?listeners, "Proxy server listening");
         let cancel = CancellationToken::new();
         let runtime = Arc::new(ProxyRuntime {
             resolver_cache: Mutex::new(ResolverCache::default()),
-            listener: address,
+            listeners,
             cancel: cancel.clone(),
             tasks: TaskTracker::new(),
         });
@@ -179,22 +195,27 @@ impl ProxyServer {
                 let accepted = tokio::select! {
                     biased;
                     _ = runtime.cancel.cancelled() => break,
-                    accepted = listener.accept() => accepted,
+                    accepted = async {
+                        match &ipv6 {
+                            Some(ipv6) => tokio::select! {
+                                result = listener.accept() => result,
+                                result = ipv6.accept() => result,
+                            },
+                            None => listener.accept().await,
+                        }
+                    } => accepted,
                 };
                 let (stream, peer) = match accepted {
                     Ok(connection) => connection,
                     Err(err) => {
-                        error!("{}", err.chain());
+                        error!(error = %err.chain(), "Cannot accept proxy connection");
                         runtime.cancel.cancel();
                         break;
                     }
                 };
-                stream.set_nodelay(true).unwrap_or_else(|err| {
-                    error!(
-                        "Couldn't activate nodelay on listening proxy server stream: {}",
-                        err.chain()
-                    )
-                });
+                stream.set_nodelay(true).unwrap_or_else(
+                    |err| error!(error = %err.chain(), "Couldn't activate nodelay on listening proxy server stream"),
+                );
                 debug!(%peer, "Accepted proxy client connection");
                 let io = TokioIo::new(stream);
                 let connection_runtime = runtime.clone();
@@ -211,11 +232,11 @@ impl ProxyServer {
                         .with_upgrades()
                         .await
                     {
-                        warn!(%err, "Proxy client connection failed");
+                        warn!(error = %err.chain(), "Proxy client connection failed");
                     }
                 });
             }
-            drop(listener);
+            drop((listener, ipv6));
             runtime.tasks.close();
             runtime.tasks.wait().await;
         });
@@ -233,7 +254,7 @@ impl ProxyServer {
         {
             return Err(ProxyServerError::from(err));
         }
-        info!(listener = %self.runtime.listener, "Proxy server stopped");
+        info!(listener = %self.listener_address(), "Proxy server stopped");
         Ok(())
     }
 
@@ -252,9 +273,12 @@ impl ProxyServer {
     ) -> Result<Response<BoxBody<Bytes, hyper::Error>>, hyper::Error> {
         req.headers_mut().remove(http::header::PROXY_AUTHORIZATION);
         let routes = match target_resolver::resolve_destination(&req, &config, &runtime.resolver_cache).await {
-            Ok(routes) => routes,
-            Err(_) => {
-                warn!("Failed to resolve proxy routes");
+            Ok(routes) => {
+                debug!(count = routes.len(), method = %req.method(), "Resolved proxy routes");
+                routes
+            }
+            Err(err) => {
+                warn!(error = %err.chain(), "Failed to resolve proxy routes");
                 return Ok(Self::error_response(http::StatusCode::BAD_GATEWAY));
             }
         };
@@ -271,7 +295,7 @@ impl ProxyServer {
         let destination_host = authority.host().trim_start_matches('[').trim_end_matches(']');
         let destination_port = authority.port_u16().unwrap_or(80);
         let (route, stream) =
-            match Self::connect_routes(routes, destination_host, destination_port, runtime.listener).await {
+            match Self::connect_routes(routes, destination_host, destination_port, &runtime.listeners).await {
                 Ok(selected) => selected,
                 Err(status) => return Ok(Self::error_response(status)),
             };
@@ -296,16 +320,22 @@ impl ProxyServer {
         // Origins expect origin-form; forward proxies expect absolute-form.
         if matches!(route, ResolvedDestination::Direct) {
             let path = req.uri().path_and_query().map(|path| path.as_str()).unwrap_or("/");
-            let uri = match path.parse() {
+            let uri = match path.parse::<http::Uri>() {
                 Ok(uri) => uri,
-                Err(_) => return Ok(Self::error_response(http::StatusCode::BAD_REQUEST)),
+                Err(err) => {
+                    warn!(error = %err.chain(), "Invalid forwarding request");
+                    return Ok(Self::error_response(http::StatusCode::BAD_REQUEST));
+                }
             };
             *req.uri_mut() = uri;
         }
         Self::strip_hop_headers(req.headers_mut());
         let host_header = match http::HeaderValue::from_str(authority.as_str()) {
             Ok(value) => value,
-            Err(_) => return Ok(Self::error_response(http::StatusCode::BAD_REQUEST)),
+            Err(err) => {
+                warn!(error = %err.chain(), "Invalid forwarding request");
+                return Ok(Self::error_response(http::StatusCode::BAD_REQUEST));
+            }
         };
         req.headers_mut().insert(http::header::HOST, host_header);
         let (mut sender, conn) = match client::conn::http1::handshake(TokioIo::new(stream)).await {
@@ -317,7 +347,7 @@ impl ProxyServer {
         runtime.spawn(async move {
             tokio::select! {
                 _ = connection_cancel.cancelled() => {},
-                result = conn => if let Err(err) = result { warn!(%err, "HTTP connection failed"); },
+                result = conn => if let Err(err) = result { warn!(error = %err.chain(), "HTTP connection failed"); },
             }
         });
         let mut response = match sender.send_request(req).await {
@@ -327,8 +357,8 @@ impl ProxyServer {
         debug!(status = %response.status(), "Received HTTP response from destination route");
         if response.status() == http::StatusCode::PROXY_AUTHENTICATION_REQUIRED {
             // TODO: implement upstream authentication.
-            warn!("Proxy authentication required; returning 502");
-            return Ok(Self::error_response(http::StatusCode::BAD_GATEWAY));
+            warn!("Proxy authentication required; returning 407");
+            return Ok(Self::error_response(http::StatusCode::PROXY_AUTHENTICATION_REQUIRED));
         }
         // Upgrades other than CONNECT are not supported by this forwarding path.
         if response.status() == http::StatusCode::SWITCHING_PROTOCOLS {
@@ -349,13 +379,16 @@ impl ProxyServer {
     ) -> Result<Upgraded, http::StatusCode> {
         let (mut sender, conn) = client::conn::http1::handshake(TokioIo::new(stream))
             .await
-            .map_err(|_| http::StatusCode::BAD_GATEWAY)?;
+            .map_err(|err| {
+                warn!(error = %err.chain(), "Upstream CONNECT handshake failed");
+                http::StatusCode::BAD_GATEWAY
+            })?;
         let connection_cancel = CancellationToken::new();
         let _connection_guard = connection_cancel.clone().drop_guard();
         runtime.spawn(async move {
             tokio::select! {
                 _ = connection_cancel.cancelled() => {},
-                result = conn.with_upgrades() => if let Err(err) = result { warn!(%err, "Upstream CONNECT failed"); },
+                result = conn.with_upgrades() => if let Err(err) = result { warn!(error = %err.chain(), "Upstream CONNECT failed"); },
             }
         });
         let request = Request::builder()
@@ -363,18 +396,22 @@ impl ProxyServer {
             .uri(authority)
             .header(http::header::HOST, authority)
             .body(Empty::<Bytes>::new())
-            .map_err(|_| http::StatusCode::BAD_REQUEST)?;
-        let response = sender
-            .send_request(request)
-            .await
-            .map_err(|_| http::StatusCode::BAD_GATEWAY)?;
+            .map_err(|err| {
+                warn!(error = %err.chain(), "Could not build CONNECT request");
+                http::StatusCode::BAD_REQUEST
+            })?;
+        let response = sender.send_request(request).await.map_err(|err| {
+            warn!(error = %err.chain(), "Could not send upstream CONNECT request");
+            http::StatusCode::BAD_GATEWAY
+        })?;
         debug!(status = %response.status(), "Received upstream CONNECT response");
         if response.status() == http::StatusCode::PROXY_AUTHENTICATION_REQUIRED {
             // TODO: implement upstream authentication.
-            warn!("Upstream CONNECT requires authentication; returning 502");
-            return Err(http::StatusCode::BAD_GATEWAY);
+            warn!("Upstream CONNECT requires authentication; returning 407");
+            return Err(http::StatusCode::PROXY_AUTHENTICATION_REQUIRED);
         }
         if !response.status().is_success() {
+            warn!(status = %response.status(), "Upstream rejected CONNECT");
             return Err(if response.status() == http::StatusCode::GATEWAY_TIMEOUT {
                 http::StatusCode::GATEWAY_TIMEOUT
             } else {
@@ -382,9 +419,10 @@ impl ProxyServer {
             });
         }
         // Keep Hyper's buffered tunnel bytes instead of extracting the raw TCP stream.
-        hyper::upgrade::on(response)
-            .await
-            .map_err(|_| http::StatusCode::BAD_GATEWAY)
+        hyper::upgrade::on(response).await.map_err(|err| {
+            warn!(error = %err.chain(), "Could not upgrade upstream CONNECT tunnel");
+            http::StatusCode::BAD_GATEWAY
+        })
     }
 
     fn spawn_tunnel<T>(req: Request<hyper::body::Incoming>, stream: T, runtime: &ProxyRuntime)
@@ -395,10 +433,10 @@ impl ProxyServer {
             match hyper::upgrade::on(req).await {
                 Ok(upgraded) => {
                     if let Err(err) = Self::tunnel(upgraded, stream).await {
-                        warn!(%err, "Tunnel failed");
+                        warn!(error = %err.chain(), "Tunnel failed");
                     }
                 }
-                Err(err) => warn!(%err, "Client upgrade failed"),
+                Err(err) => warn!(error = %err.chain(), "Client upgrade failed"),
             }
         });
     }
@@ -432,7 +470,7 @@ impl ProxyServer {
         routes: Vec<ResolvedDestination>,
         destination_host: &str,
         destination_port: u16,
-        listener: SocketAddr,
+        listeners: &[SocketAddr],
     ) -> Result<(ResolvedDestination, TcpStream), http::StatusCode> {
         let count = routes.len();
         let mut last_status = http::StatusCode::BAD_GATEWAY;
@@ -440,12 +478,12 @@ impl ProxyServer {
             let (host, port, kind) = match &route {
                 ResolvedDestination::Direct => (destination_host, destination_port, "direct"),
                 ResolvedDestination::HttpProxy { host, port } => {
-                    (host.trim_start_matches('[').trim_end_matches(']'), *port, "http_proxy")
+                    (target_resolver::unbracket(host), *port, "http_proxy")
                 }
             };
             let attempt = index + 1;
             debug!(attempt, count, route = kind, port, "Trying route candidate");
-            match Self::connect_destination((host, port), listener).await {
+            match Self::connect_destination((host, port), listeners).await {
                 Ok(stream) => {
                     debug!(attempt, route = kind, peer = ?stream.peer_addr().ok(), "Route connected");
                     return Ok((route, stream));
@@ -461,7 +499,7 @@ impl ProxyServer {
 
     async fn connect_destination(
         address: impl ToSocketAddrs,
-        listener: SocketAddr,
+        listeners: &[SocketAddr],
     ) -> Result<TcpStream, http::StatusCode> {
         let addresses: Vec<_> = lookup_host(address)
             .await
@@ -469,19 +507,19 @@ impl ProxyServer {
             .collect();
         // Check all candidates before connecting. Reuse these IPs to avoid a
         // second DNS lookup returning an unchecked listener address.
-        if addresses.iter().any(|address| Self::is_listener(*address, listener)) {
+        if addresses
+            .iter()
+            .any(|address| listeners.iter().any(|listener| Self::is_listener(*address, *listener)))
+        {
             warn!("Blocked a destination pointing back to the proxy listener");
             return Err(http::StatusCode::FORBIDDEN);
         }
         TcpStream::connect(addresses.as_slice())
             .await
             .inspect(|stream| {
-                stream.set_nodelay(true).unwrap_or_else(|err| {
-                    error!(
-                        "Couldn't activate nodelay on outgoing proxy server stream: {}",
-                        err.chain()
-                    )
-                });
+                stream.set_nodelay(true).unwrap_or_else(
+                    |err| error!(error = %err.chain(), "Couldn't activate nodelay on outgoing proxy server stream"),
+                );
             })
             .map_err(Self::connection_error_status)
     }
@@ -502,7 +540,7 @@ impl ProxyServer {
     }
 
     fn connection_error_status(err: std::io::Error) -> http::StatusCode {
-        warn!(%err, "Destination resolution or connection failed");
+        warn!(error = %err.chain(), "Destination resolution or connection failed");
         if err.kind() == std::io::ErrorKind::TimedOut {
             http::StatusCode::GATEWAY_TIMEOUT
         } else {
@@ -511,7 +549,7 @@ impl ProxyServer {
     }
 
     fn upstream_error_response(err: hyper::Error) -> Response<BoxBody<Bytes, hyper::Error>> {
-        warn!(%err, "Destination HTTP exchange failed");
+        warn!(error = %err.chain(), "Destination HTTP exchange failed");
         Self::error_response(if err.is_timeout() {
             http::StatusCode::GATEWAY_TIMEOUT
         } else {

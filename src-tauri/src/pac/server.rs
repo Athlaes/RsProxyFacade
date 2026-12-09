@@ -25,6 +25,7 @@ use crate::{
     ExecutionStatus,
     commands::PacServerCommand,
     pac_loader::{self, LoaderError},
+    proxy::target_resolver,
 };
 
 #[derive(Error, Debug, Serialize)]
@@ -72,8 +73,13 @@ impl ProxyPacServer {
         debug!(bytes = pac_content.len(), "PAC script loaded");
 
         let pac_content_shared = Arc::new(pac_content);
-        info!("Starting proxy_pac_server on http://{}:{}", &config.host, &config.port);
-        let listener = TcpListener::bind((config.host.clone(), config.port))
+        let localhost = config.host.eq_ignore_ascii_case("localhost");
+        let host = if localhost {
+            "127.0.0.1"
+        } else {
+            target_resolver::unbracket(&config.host)
+        };
+        let listener = TcpListener::bind((host, config.port))
             .await
             .map_err(|err| PacServerError::Binding {
                 host: config.host.to_string(),
@@ -85,6 +91,19 @@ impl ProxyPacServer {
             port: config.port,
             source,
         })?;
+        let ipv6 = if localhost {
+            let socket = TcpListener::bind((std::net::Ipv6Addr::LOCALHOST, address.port()))
+                .await
+                .map_err(|source| PacServerError::Binding {
+                    host: "::1".into(),
+                    port: address.port(),
+                    source,
+                })?;
+            Some(socket)
+        } else {
+            None
+        };
+        info!(%address, dual_loopback = localhost, "PAC server listening");
         let runtime = PacRuntime {
             cancel: CancellationToken::new(),
             tasks: TaskTracker::new(),
@@ -95,22 +114,27 @@ impl ProxyPacServer {
                 let accepted = tokio::select! {
                     biased;
                     _ = runtime.cancel.cancelled() => break,
-                    accepted = listener.accept() => accepted,
+                    accepted = async {
+                        match &ipv6 {
+                            Some(ipv6) => tokio::select! {
+                                result = listener.accept() => result,
+                                result = ipv6.accept() => result,
+                            },
+                            None => listener.accept().await,
+                        }
+                    } => accepted,
                 };
                 let (stream, peer) = match accepted {
                     Ok(connection) => connection,
                     Err(err) => {
-                        error!("{}", err.chain());
+                        error!(error = %err.chain(), "Cannot accept PAC connection");
                         runtime.cancel.cancel();
                         break;
                     }
                 };
-                stream.set_nodelay(true).unwrap_or_else(|err| {
-                    error!(
-                        "Couldn't activate nodelay on listening pac server stream: {}",
-                        err.chain()
-                    )
-                });
+                stream.set_nodelay(true).unwrap_or_else(
+                    |err| error!(error = %err.chain(), "Couldn't activate nodelay on listening pac server stream"),
+                );
                 debug!(%peer, "Accepted PAC client connection");
                 let io = TokioIo::new(stream);
                 let server_config = Arc::clone(&config);
@@ -133,13 +157,13 @@ impl ProxyPacServer {
                         _ = cancel.cancelled() => {},
                         result = connection => {
                             if let Err(err) = result {
-                                warn!(%err, "PAC client connection failed");
+                                warn!(error = %err.chain(), "PAC client connection failed");
                             }
                         },
                     }
                 });
             }
-            drop(listener);
+            drop((listener, ipv6));
             runtime.tasks.close();
             runtime.tasks.wait().await;
             debug!("PAC server stopped");

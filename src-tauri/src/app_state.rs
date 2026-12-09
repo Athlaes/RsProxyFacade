@@ -40,7 +40,7 @@ impl AppState {
         self.stop_proxy_server().await?;
         let server = ProxyServer::new(config)
             .await
-            .inspect_err(|err| error!("{}", err.chain()))
+            .inspect_err(|err| error!(error = %err.chain(), "Cannot start proxy server"))
             .map_err(|err| err.to_string())?;
 
         let config_res = server.config.as_ref().clone();
@@ -49,7 +49,8 @@ impl AppState {
             .enabled(ParameterId::SetSystemHttpEnvVarToRsProxyFacade)
         {
             tokio::task::block_in_place(|| self.proxy_environment.apply(server.listener_address()))
-                .map_err(|e| e.to_string())?;
+                .inspect_err(|err| error!(error = %err.chain(), "Cannot apply proxy environment"))
+                .map_err(|err| err.to_string())?;
         }
         self.proxy_server = Some(server);
 
@@ -57,14 +58,16 @@ impl AppState {
     }
 
     pub(crate) async fn stop_proxy_server(&mut self) -> Result<bool, String> {
-        tokio::task::block_in_place(|| self.proxy_environment.restore()).map_err(|e| e.to_string())?;
+        tokio::task::block_in_place(|| self.proxy_environment.restore())
+            .inspect_err(|err| error!(error = %err.chain(), "Cannot restore proxy environment"))
+            .map_err(|err| err.to_string())?;
         let Some(mut server) = self.proxy_server.take() else {
             return Ok(false);
         };
         server
             .shutdown()
             .await
-            .inspect_err(|err| error!("{}", err.chain()))
+            .inspect_err(|err| error!(error = %err.chain(), "Cannot stop proxy server"))
             .map_err(|err| err.to_string())?;
         Ok(true)
     }
@@ -80,13 +83,18 @@ impl AppState {
         self.stop_pac_server().await?;
         let server = ProxyPacServer::new(config)
             .await
-            .inspect_err(|err| error!("{}", err.chain()))
+            .inspect_err(|err| error!(error = %err.chain(), "Cannot start PAC server"))
             .map_err(|err| err.to_string())?;
         if self.preferences.enabled(ParameterId::ForceSystemToUseExposedProxyPac) {
             let result = tokio::task::block_in_place(|| self.system_pac.apply(server.address));
             if let Err(err) = result {
+                error!(error = %err.chain(), "Cannot apply system PAC");
                 let mut server = server;
-                server.shutdown().await.map_err(|stop| format!("{err}; {stop}"))?;
+                server
+                    .shutdown()
+                    .await
+                    .inspect_err(|err| error!(error = %err.chain(), "Cannot stop PAC server after setup failure"))
+                    .map_err(|stop| format!("{err}; {stop}"))?;
                 return Err(err.to_string());
             }
         }
@@ -96,24 +104,26 @@ impl AppState {
     }
 
     pub(crate) async fn stop_pac_server(&mut self) -> Result<bool, String> {
-        tokio::task::block_in_place(|| self.system_pac.restore()).map_err(|e| e.to_string())?;
+        tokio::task::block_in_place(|| self.system_pac.restore())
+            .inspect_err(|err| error!(error = %err.chain(), "Cannot restore system PAC"))
+            .map_err(|err| err.to_string())?;
         let Some(mut server) = self.proxy_pac_server.take() else {
             return Ok(false);
         };
         server
             .shutdown()
             .await
-            .inspect_err(|err| error!("{}", err.chain()))
+            .inspect_err(|err| error!(error = %err.chain(), "Cannot stop PAC server"))
             .map_err(|err| err.to_string())?;
         Ok(true)
     }
 
     pub(crate) fn restore_system_settings(&mut self) {
         if let Err(err) = self.system_pac.restore() {
-            error!("Cannot restore system PAC: {err}");
+            error!(error = %err.chain(), "Cannot restore system PAC");
         }
         if let Err(err) = self.proxy_environment.restore() {
-            error!("Cannot restore proxy environment: {err}");
+            error!(error = %err.chain(), "Cannot restore proxy environment");
         }
     }
 }

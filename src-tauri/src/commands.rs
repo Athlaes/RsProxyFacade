@@ -96,7 +96,7 @@ pub async fn save_app_preferences(
     preferences: Preferences,
 ) -> Result<String, String> {
     preferences::save_preferences(&app, &preferences).await.map_err(|err| {
-        error!("{}", err.chain());
+        error!(error = %err.chain(), "Cannot save preferences");
         err.to_string()
     })?;
 

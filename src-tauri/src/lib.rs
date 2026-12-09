@@ -1,9 +1,15 @@
+use std::{
+    env,
+    fs::{self, File},
+    io::{self, ErrorKind},
+};
+
 use display_error_chain::ErrorChainExt;
 use serde::{Deserialize, Serialize};
 use tauri::{App, AppHandle, Manager};
 use tokio::sync::Mutex;
-use tracing::error;
-use tracing_subscriber::EnvFilter;
+use tracing::{error, level_filters::LevelFilter};
+use tracing_subscriber::{EnvFilter, fmt::writer::MakeWriterExt};
 
 use crate::{app_state::AppState, preferences::Preferences};
 
@@ -24,11 +30,33 @@ enum ExecutionStatus {
     Warning,
 }
 
+fn create_log_file() -> io::Result<File> {
+    let home = env::home_dir().ok_or_else(|| io::Error::new(ErrorKind::NotFound, "Cannot determine home directory"))?;
+    let app_folder = home.join(".rsproxyfacade");
+    fs::create_dir_all(&app_folder)
+        .map_err(|err| io::Error::new(err.kind(), format!("Cannot create {}: {err}", app_folder.display())))?;
+    let path = app_folder.join("rsProxyFacade.log");
+    File::create(&path).map_err(|err| io::Error::new(err.kind(), format!("Cannot open {}: {err}", path.display())))
+}
+
+fn init_logging() {
+    let filter = EnvFilter::builder()
+        .with_default_directive(LevelFilter::INFO.into())
+        .from_env_lossy();
+    let subscriber = tracing_subscriber::fmt().with_ansi(false).with_env_filter(filter);
+    match create_log_file() {
+        Ok(file) => subscriber.with_writer(io::stdout.and(file)).init(),
+        Err(err) => {
+            subscriber.with_writer(io::stdout).init();
+            error!(error = %err.chain(), "File logging unavailable");
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::from_default_env())
-        .init();
+    init_logging();
+
     tauri::Builder::default()
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .setup(setup_app)
@@ -69,13 +97,13 @@ fn startup_preferences(
     match saved {
         Ok(Some(preferences)) => {
             if let Err(err) = preferences::applier::apply_preferences(handle, &preferences) {
-                error!("{}", err.chain());
+                error!(error = %err.chain(), "Cannot apply saved preferences");
             }
             preferences
         }
         Ok(None) => Preferences::default(),
         Err(err) => {
-            error!("{}", err.chain());
+            error!(error = %err.chain(), "Cannot load saved preferences");
             Preferences::default()
         }
     }

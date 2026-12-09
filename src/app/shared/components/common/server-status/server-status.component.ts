@@ -48,6 +48,8 @@ export class ServerStatusComponent implements OnInit {
         repeat(),
         takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe((status) => { this.status.set(status); });
+      .subscribe((status) => {
+        this.status.set(status);
+      });
   }
 }

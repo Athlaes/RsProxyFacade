@@ -5,8 +5,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::time::timeout;
 
 #[tokio::test]
-async fn listener_uses_ipv4_for_localhost_and_honors_explicit_ipv6() {
-    for (host, expected) in [("localhost", "127.0.0.1"), ("[::1]", "::1")] {
+async fn listener_honors_explicit_loopback_family() {
+    for (host, expected) in [("127.0.0.1", "127.0.0.1"), ("[::1]", "::1")] {
         let mut server = ProxyServer::new(ProxyServerCommand {
             host: host.into(),
             port: 0,
@@ -16,6 +16,33 @@ async fn listener_uses_ipv4_for_localhost_and_honors_explicit_ipv6() {
         .unwrap();
         assert_eq!(server.listener_address().ip().to_string(), expected);
         server.shutdown().await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn localhost_accepts_both_families_and_rejects_cross_family_loops() {
+    let mut server = ProxyServer::new(ProxyServerCommand {
+        host: "localhost".into(),
+        port: 0,
+        proxy_mode: ProxyModeCommand::Direct,
+    })
+    .await
+    .unwrap();
+    let ipv4 = server.listener_address();
+    assert_eq!(ipv4.ip(), std::net::Ipv4Addr::LOCALHOST);
+    let ipv6 = SocketAddr::from((std::net::Ipv6Addr::LOCALHOST, ipv4.port()));
+    for (listener, target) in [(ipv4, ipv6), (ipv6, ipv4)] {
+        let mut client = TcpStream::connect(listener).await.unwrap();
+        client
+            .write_all(format!("CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n\r\n").as_bytes())
+            .await
+            .unwrap();
+        let response = timeout(Duration::from_secs(3), headers(&mut client)).await.unwrap();
+        assert!(response.starts_with("HTTP/1.1 403"), "{response}");
+    }
+    server.shutdown().await.unwrap();
+    for address in [ipv4, ipv6] {
+        assert!(TcpStream::connect(address).await.is_err());
     }
 }
 
@@ -34,7 +61,7 @@ async fn failed_candidate_falls_back_to_the_next_proxy_before_direct() {
         proxy(address.port()),
         ResolvedDestination::Direct,
     ];
-    let (route, stream) = ProxyServer::connect_routes(routes, "127.0.0.1", 0, "127.0.0.1:0".parse().unwrap())
+    let (route, stream) = ProxyServer::connect_routes(routes, "127.0.0.1", 0, &["127.0.0.1:0".parse().unwrap()])
         .await
         .unwrap();
     assert!(matches!(route, ResolvedDestination::HttpProxy { port, .. } if port == address.port()));
@@ -75,7 +102,7 @@ fn manual(address: SocketAddr, bypass: &str) -> ProxyModeCommand {
 }
 
 async fn exchange(server: &ProxyServer, request: &str) -> String {
-    let mut stream = TcpStream::connect(server.runtime.listener).await.unwrap();
+    let mut stream = TcpStream::connect(server.listener_address()).await.unwrap();
     stream.write_all(request.as_bytes()).await.unwrap();
     headers(&mut stream).await
 }
@@ -224,7 +251,7 @@ async fn upstream_407_is_sanitized_for_http_and_connect() {
             &format!("{line} HTTP/1.1\r\nHost: origin.invalid\r\nProxy-Authorization: Basic browser-secret\r\n\r\n"),
         )
         .await;
-        assert!(response.starts_with("HTTP/1.1 502"), "{response}");
+        assert!(response.starts_with("HTTP/1.1 407"), "{response}");
         assert!(!response.to_ascii_lowercase().contains("proxy-authenticate"));
         fixture.await.unwrap();
         server.shutdown().await.unwrap();
@@ -255,7 +282,7 @@ async fn connect_waits_for_upstream_and_preserves_buffered_bytes() {
         assert_eq!(&bytes, b"ping");
         stream.write_all(b"pong").await.unwrap();
     });
-    let mut client = TcpStream::connect(server.runtime.listener).await.unwrap();
+    let mut client = TcpStream::connect(server.listener_address()).await.unwrap();
     client
         .write_all(b"CONNECT origin.invalid:443 HTTP/1.1\r\nHost: origin.invalid:443\r\n\r\n")
         .await
@@ -290,7 +317,7 @@ async fn direct_connect_and_failed_upstream() {
         let (mut stream, _) = origin.accept().await.unwrap();
         stream.write_all(b"hello").await.unwrap();
     });
-    let mut client = TcpStream::connect(server.runtime.listener).await.unwrap();
+    let mut client = TcpStream::connect(server.listener_address()).await.unwrap();
     client
         .write_all(format!("CONNECT {address} HTTP/1.1\r\nHost: {address}\r\n\r\n").as_bytes())
         .await
@@ -352,7 +379,7 @@ async fn early_407_stops_upload_without_retry() {
             "POST http://origin.invalid/upload HTTP/1.1\r\nHost: origin.invalid\r\nContent-Length: 4096\r\n\r\n"
         )
         .await
-        .starts_with("HTTP/1.1 502")
+        .starts_with("HTTP/1.1 407")
     );
     fixture.await.unwrap();
     server.shutdown().await.unwrap();

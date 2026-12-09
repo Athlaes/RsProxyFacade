@@ -23,8 +23,8 @@ pub enum TargetResolveError {
     InvalidBypassRule { rule: String },
     #[error("Invalid proxy settings {host}:{port}")]
     InvalidServerProxy { host: String, port: u16 },
-    #[error("Authority not found in {uri}")]
-    MissingAuthority { uri: String },
+    #[error("Missing request authority")]
+    MissingAuthority,
     #[error("Invalid request destination for PAC evaluation")]
     InvalidPacDestination,
     #[error("PAC returned an invalid HTTP proxy")]
@@ -56,7 +56,7 @@ pub async fn resolve_destination(
 fn resolve_direct(uri: &Uri) -> Result<Vec<ResolvedDestination>, TargetResolveError> {
     uri.authority()
         .map(|_| vec![ResolvedDestination::Direct])
-        .ok_or(TargetResolveError::MissingAuthority { uri: uri.to_string() })
+        .ok_or(TargetResolveError::MissingAuthority)
 }
 
 fn resolve_manual(
@@ -65,9 +65,7 @@ fn resolve_manual(
     port: &u16,
     bypass: &str,
 ) -> Result<Vec<ResolvedDestination>, TargetResolveError> {
-    let destination = uri
-        .host()
-        .ok_or_else(|| TargetResolveError::MissingAuthority { uri: uri.to_string() })?;
+    let destination = uri.host().ok_or(TargetResolveError::MissingAuthority)?;
 
     if host.trim().is_empty() || *port == 0 {
         return Err(TargetResolveError::InvalidServerProxy {
@@ -132,7 +130,7 @@ fn matches_bypass(destination: &str, bypass: &str) -> Result<bool, TargetResolve
     Ok(matched)
 }
 
-pub(super) fn unbracket(host: &str) -> &str {
+pub fn unbracket(host: &str) -> &str {
     host.strip_prefix('[')
         .and_then(|host| host.strip_suffix(']'))
         .unwrap_or(host)
@@ -191,8 +189,10 @@ async fn resolve_pac(
     let url = proxy_watch::Url::parse(&destination).map_err(|_| TargetResolveError::InvalidPacDestination)?;
 
     if let Some(routes) = cache.lock().await.get(url.as_str()) {
+        tracing::trace!("PAC route cache hit");
         return Ok(routes.to_vec());
     }
+    tracing::trace!("PAC route cache miss");
     let key = url.as_str().to_owned();
 
     // L'évaluation JavaScript est synchrone. Libérer le worker Tokio
@@ -219,7 +219,7 @@ async fn resolve_pac(
                     port,
                 })
             }
-            other => tracing::warn!(candidate = ?other, "Skipping unsupported PAC proxy protocol"),
+            _ => tracing::warn!("Skipping unsupported PAC proxy protocol"),
         }
     }
     cache.lock().await.store(key, &routes);
