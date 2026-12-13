@@ -8,12 +8,13 @@ import { ThemeService } from "./shared/services/theme.service";
 import { MatDialog } from "@angular/material/dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { SettingsComponent } from "./shared/components/modals/settings/settings.component";
+import { MatTooltipModule } from "@angular/material/tooltip";
 
 type LightModeIcon = "light_mode" | "light_mode_auto" | "light_mode_filled";
 
 @Component({
   selector: "app-root",
-  imports: [RouterOutlet, MatToolbarModule, MatIconModule, MatButtonModule],
+  imports: [RouterOutlet, MatToolbarModule, MatIconModule, MatButtonModule, MatTooltipModule],
   templateUrl: "./app.component.html",
   styleUrl: "./app.component.scss",
 })

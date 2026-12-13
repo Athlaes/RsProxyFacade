@@ -48,6 +48,8 @@ body {
     flex: 1;
     margin: 0;
     padding: 0;
+
+    scrollbar-color: var(--mat-sys-primary) var(--mat-sys-background);
 }
 
 /* You can add global styles to this file, and also import other style files */
@@ -88,14 +90,19 @@ body {
         gap: 10px;
         flex-flow: row nowrap;
         width: 100%;
+        align-items: center;
 
         .full-length {
             display: flex;
             flex: 1;
 
             &.port {
-                flex: 0.5;
+                flex: 0.3;
             }
+        }
+
+        button.centered {
+            margin-top: -20px;
         }
     }
 
@@ -110,14 +117,18 @@ body {
     display: flex;
     width: 100%;
 
+    .mat-mdc-tab-body-wrapper {
+        overflow: hidden;
+    }
+
     .mat-mdc-tab-body {
-        overflow-y: hidden;
+        overflow: hidden;
 
         .mat-mdc-tab-body-content {
             display: flex;
             flex-direction: column;
             gap: 10px;
-            overflow-y: hidden;
+            overflow: hidden;
         }
     }
 }

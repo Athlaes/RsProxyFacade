@@ -1,0 +1,14 @@
+<div class="app-form-row">
+    <mat-form-field class="full-length">
+        <mat-label>Host</mat-label>
+        <input type="text" matInput [formControl]="hostControl()" (paste)="pasteUrl($event)" />
+        <mat-error> </mat-error>
+    </mat-form-field>
+    <mat-form-field class="full-length port">
+        <mat-label>Port</mat-label>
+        <input type="number" matInput [formControl]="portControl()" />
+    </mat-form-field>
+    <button matIconButton type="button" class="centered" matTooltip="Copy full url" (click)="copyToClipBoard()">
+        <mat-icon>content_copy</mat-icon>
+    </button>
+</div>

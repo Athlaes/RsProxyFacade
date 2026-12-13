@@ -1,4 +1,4 @@
-import { Component, effect } from "@angular/core";
+import { Component, effect, signal } from "@angular/core";
 import { PanelSectionComponent } from "../../shared/components/design-system/expansion-panel/panel-section/panel-section.component";
 import { ExpansionPanelComponent } from "../../shared/components/design-system/expansion-panel/expansion-panel.component";
 import { MatFormFieldModule } from "@angular/material/form-field";
@@ -15,6 +15,9 @@ import { toSignal } from "@angular/core/rxjs-interop";
 import { BadgeStatus } from "../../shared/components/design-system/badge/badge.component";
 import { ServerService } from "../../shared/services/server.service";
 import { integerValidator, requiredValidator } from "../../shared/config/validators";
+import { StatusIndicatorComponent } from "../../shared/components/design-system/status-indicator/status-indicator.component";
+import { HostPortInputComponent } from "../../shared/components/design-system/host-port-input/host-port-input.component";
+import { PacUrlInputComponent } from "../../shared/components/design-system/pac-url-input/pac-url-input.component";
 
 interface CreateProxyPacForm {
   host: FormControl<string>;
@@ -32,7 +35,10 @@ interface CreateProxyPacForm {
     MatIconModule,
     MatInputModule,
     MatButtonModule,
-  ],
+    StatusIndicatorComponent,
+    HostPortInputComponent,
+    PacUrlInputComponent
+],
   selector: "app-pac-server",
   styleUrl: "./pac-server.component.scss",
   templateUrl: "./pac-server.component.html",
@@ -40,7 +46,8 @@ interface CreateProxyPacForm {
 export class PacServerComponent {
   protected readonly commandService = inject(CommandService);
   private readonly snackService = inject(MatSnackBar);
-  private readonly serverService = inject(ServerService);
+  protected readonly serverService = inject(ServerService);
+  expanded = signal<boolean>(localStorage.getItem("pac-server-expanded") === "true");
 
   createProxyPacForm = new FormBuilder().group<CreateProxyPacForm>({
     host: new FormControl(localStorage.getItem("server_pac_form_host") ?? "localhost", {
@@ -72,6 +79,10 @@ export class PacServerComponent {
     } else {
       this.createProxyPacForm.enable();
     }
+  });
+
+  private readonly saveExpansionStatus = effect(() => {
+    localStorage.setItem("pac-server-expanded", String(this.expanded()));
   });
 
   updateStatus(status: BadgeStatus) {

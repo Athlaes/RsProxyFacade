@@ -1,19 +1,17 @@
-<app-expansion-panel class="app-expansion-panel">
+<app-expansion-panel class="app-expansion-panel" [(expanded)]="expanded">
     <div expansionPanelHeader>Local proxy</div>
+    <app-status-indicator
+        expansionPanelActions
+        [class]="serverService.isProxyServerStarted() ? 'success' : 'fail'"
+    ></app-status-indicator>
     <form class="app-form-container" [formGroup]="createProxyForm">
         <app-panel-section>
             <div panelSectionHeader>Local proxy address</div>
-            <div class="app-form-row">
-                <mat-form-field class="full-length">
-                    <mat-label>Host</mat-label>
-                    <input type="text" matInput [formControl]="createProxyForm.controls.host" />
-                    <mat-error> </mat-error>
-                </mat-form-field>
-                <mat-form-field class="full-length port">
-                    <mat-label>Port</mat-label>
-                    <input type="number" matInput [formControl]="createProxyForm.controls.port" />
-                </mat-form-field>
-            </div>
+            <app-host-port-input
+                hostPlaceholder="[::1]"
+                [hostControl]="createProxyForm.controls.host"
+                [portControl]="createProxyForm.controls.port"
+            ></app-host-port-input>
         </app-panel-section>
         <app-panel-section>
             <div panelSectionHeader>Connection mode</div>
@@ -28,16 +26,11 @@
                     }
                     @if (tabName === "Manual") {
                         <mat-tab [label]="tabName" tabName }}>
-                            <div class="app-form-row">
-                                <mat-form-field class="full-length">
-                                    <mat-label>Host</mat-label>
-                                    <input type="text" matInput [formControl]="createProxyForm.controls.proxyHost" />
-                                </mat-form-field>
-                                <mat-form-field class="full-length port">
-                                    <mat-label>Port</mat-label>
-                                    <input type="number" matInput [formControl]="createProxyForm.controls.proxyPort" />
-                                </mat-form-field>
-                            </div>
+                            <app-host-port-input
+                                hostPlaceholder="proxy.company.com"
+                                [portControl]="createProxyForm.controls.proxyPort"
+                                [hostControl]="createProxyForm.controls.proxyHost"
+                            ></app-host-port-input>
                             <div class="app-form-row">
                                 <mat-form-field class="full-length">
                                     <mat-label>Proxy exceptions</mat-label>
@@ -54,13 +47,10 @@
                     }
                     @if (tabName === "Pac") {
                         <mat-tab [label]="tabName" tabName }}>
-                            <div class="app-form-row">
-                                <mat-form-field class="full-length">
-                                    <mat-label>PAC url</mat-label>
-                                    <input type="text" matInput [formControl]="createProxyForm.controls.proxyPacUrl" />
-                                    <mat-hint>URL can be 'https://', 'http://', or "file://"</mat-hint>
-                                </mat-form-field>
-                            </div>
+                            <app-pac-url-input
+                                pacUrlPlaceholder="https://company.com/proxy.pac"
+                                [pacUrlControl]="createProxyForm.controls.proxyPacUrl"
+                            ></app-pac-url-input>
                             <div class="app-form-row">
                                 <mat-slide-toggle [formControl]="createProxyForm.controls.useExposedPacServer"
                                     >Use local PAC server

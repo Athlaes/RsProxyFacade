@@ -1,4 +1,4 @@
-import { Component } from "@angular/core";
+import { Component, model } from "@angular/core";
 import { MatExpansionModule } from "@angular/material/expansion";
 
 @Component({
@@ -7,4 +7,6 @@ import { MatExpansionModule } from "@angular/material/expansion";
   styleUrl: "./expansion-panel.component.scss",
   templateUrl: "./expansion-panel.component.html",
 })
-export class ExpansionPanelComponent {}
+export class ExpansionPanelComponent {
+  expanded = model<boolean>();
+}

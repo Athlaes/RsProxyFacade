@@ -1,4 +1,4 @@
-import { Component, effect, inject } from "@angular/core";
+import { Component, effect, inject, signal } from "@angular/core";
 import { toSignal } from "@angular/core/rxjs-interop";
 import { FormBuilder, FormControl, FormGroup, FormsModule, ReactiveFormsModule, Validators } from "@angular/forms";
 import { MatSnackBar } from "@angular/material/snack-bar";
@@ -18,6 +18,9 @@ import { BadgeStatus } from "../../shared/components/design-system/badge/badge.c
 import { MatSlideToggleModule } from "@angular/material/slide-toggle";
 import { ServerService } from "../../shared/services/server.service";
 import { integerValidator, requiredValidator } from "../../shared/config/validators";
+import { StatusIndicatorComponent } from "../../shared/components/design-system/status-indicator/status-indicator.component";
+import { HostPortInputComponent } from "../../shared/components/design-system/host-port-input/host-port-input.component";
+import { PacUrlInputComponent } from "../../shared/components/design-system/pac-url-input/pac-url-input.component";
 
 type ProxyModeOptions = "Direct" | "System" | "Manual" | "Pac";
 
@@ -46,16 +49,20 @@ interface CreateProxyForm {
     MatIconModule,
     MatButtonModule,
     MatSlideToggleModule,
-  ],
+    StatusIndicatorComponent,
+    HostPortInputComponent,
+    PacUrlInputComponent
+],
   selector: "app-proxy-server",
   styleUrl: "./proxy-server.component.scss",
   templateUrl: "./proxy-server.component.html",
 })
 export class ProxyServerComponent {
   private readonly snackService = inject(MatSnackBar);
-  private readonly serverService = inject(ServerService);
+  protected readonly serverService = inject(ServerService);
   protected readonly commandService = inject(CommandService);
   proxyModeTabs: ProxyModeOptions[] = ["Direct", "System", "Manual", "Pac"];
+  expanded = signal<boolean>(localStorage.getItem("proxy-server-expanded") === "true");
 
   createProxyForm: FormGroup<CreateProxyForm> = new FormBuilder().group({
     host: new FormControl(localStorage.getItem("server_form_host") ?? "localhost", {
@@ -77,7 +84,7 @@ export class ProxyServerComponent {
       nonNullable: true,
       validators: [],
     }),
-    proxyPort: new FormControl(Number(localStorage.getItem("server_form_proxy_port") ?? "1"), {
+    proxyPort: new FormControl(Number(localStorage.getItem("server_form_proxy_port") ?? "8080"), {
       nonNullable: true,
       validators: [Validators.max(65535), Validators.min(1), integerValidator],
     }),
@@ -124,6 +131,10 @@ export class ProxyServerComponent {
     localStorage.setItem("server_form_proxy_bypass", proxyForm.proxyBypass);
     localStorage.setItem("server_form_proxy_pac_url", proxyForm.proxyPacUrl);
     localStorage.setItem("server_form_proxy_use_exposed_pac_server", String(proxyForm.useExposedPacServer));
+  });
+
+  private readonly saveExpansionStatus = effect(() => {
+    localStorage.setItem("proxy-server-expanded", String(this.expanded()));
   });
 
   usesExposedPac(): boolean {
@@ -187,10 +198,7 @@ export class ProxyServerComponent {
       });
       return;
     }
-    if (
-      this.usesExposedPac() &&
-      !this.serverService.isProxyPacServerStarted()
-    ) {
+    if (this.usesExposedPac() && !this.serverService.isProxyPacServerStarted()) {
       this.snackService.open("Server is configured to use exposed pac file but server is not started", "Close", {
         panelClass: ["app-snackbar", "fail"],
         duration: 4000,

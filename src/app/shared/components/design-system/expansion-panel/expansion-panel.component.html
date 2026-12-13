@@ -1,8 +1,15 @@
-<mat-expansion-panel class="app-expansion-panel" expanded="true">
+<mat-expansion-panel class="app-expansion-panel" [(expanded)]="expanded">
     <mat-expansion-panel-header>
-        <h3>
-            <ng-content select="[expansionPanelHeader]" />
-        </h3>
+        <div class="panel-header">
+            <h3>
+                <ng-content select="[expansionPanelHeader]" />
+            </h3>
+            <div class="actions">
+                @if(!expanded()) {
+                    <ng-content select="[expansionPanelActions]" />
+                }
+            </div>
+        </div>
     </mat-expansion-panel-header>
     <ng-content></ng-content>
 </mat-expansion-panel>
