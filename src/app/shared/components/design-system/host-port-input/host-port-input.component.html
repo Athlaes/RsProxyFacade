@@ -8,7 +8,7 @@
         <mat-label>Port</mat-label>
         <input type="number" matInput [formControl]="portControl()" />
     </mat-form-field>
-    <button matIconButton class="centered" matTooltip="Copy full url" (click)="copyToClipBoard()">
+    <button matIconButton type="button" class="centered" matTooltip="Copy full url" (click)="copyToClipBoard()">
         <mat-icon>content_copy</mat-icon>
     </button>
 </div>

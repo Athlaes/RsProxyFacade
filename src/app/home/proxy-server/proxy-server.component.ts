@@ -20,6 +20,7 @@ import { ServerService } from "../../shared/services/server.service";
 import { integerValidator, requiredValidator } from "../../shared/config/validators";
 import { StatusIndicatorComponent } from "../../shared/components/design-system/status-indicator/status-indicator.component";
 import { HostPortInputComponent } from "../../shared/components/design-system/host-port-input/host-port-input.component";
+import { PacUrlInputComponent } from "../../shared/components/design-system/pac-url-input/pac-url-input.component";
 
 type ProxyModeOptions = "Direct" | "System" | "Manual" | "Pac";
 
@@ -49,7 +50,8 @@ interface CreateProxyForm {
     MatButtonModule,
     MatSlideToggleModule,
     StatusIndicatorComponent,
-    HostPortInputComponent
+    HostPortInputComponent,
+    PacUrlInputComponent
 ],
   selector: "app-proxy-server",
   styleUrl: "./proxy-server.component.scss",

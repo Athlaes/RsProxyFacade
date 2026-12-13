@@ -17,6 +17,7 @@ import { ServerService } from "../../shared/services/server.service";
 import { integerValidator, requiredValidator } from "../../shared/config/validators";
 import { StatusIndicatorComponent } from "../../shared/components/design-system/status-indicator/status-indicator.component";
 import { HostPortInputComponent } from "../../shared/components/design-system/host-port-input/host-port-input.component";
+import { PacUrlInputComponent } from "../../shared/components/design-system/pac-url-input/pac-url-input.component";
 
 interface CreateProxyPacForm {
   host: FormControl<string>;
@@ -35,7 +36,8 @@ interface CreateProxyPacForm {
     MatInputModule,
     MatButtonModule,
     StatusIndicatorComponent,
-    HostPortInputComponent
+    HostPortInputComponent,
+    PacUrlInputComponent
 ],
   selector: "app-pac-server",
   styleUrl: "./pac-server.component.scss",

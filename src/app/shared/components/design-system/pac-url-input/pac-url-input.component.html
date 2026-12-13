@@ -1,0 +1,10 @@
+<div #dropZone class="app-form-row">
+    <mat-form-field class="full-length">
+        <mat-label>PAC url</mat-label>
+        <input type="text" matInput [formControl]="pacUrlControl()" [placeholder]="pacUrlPlaceholder()" />
+        <mat-hint>URL can be 'https://', 'http://', or "file://"</mat-hint>
+    </mat-form-field>
+    <button matIconButton class="centered" type="button" matTooltip="Select or drop file" (click)="openFile()">
+        <mat-icon>attach_file_add</mat-icon>
+    </button>
+</div>

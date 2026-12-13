@@ -9,21 +9,14 @@
             <div panelSectionHeader>Local PAC server address</div>
             <app-host-port-input
                 hostPlaceholder="[::1]"
+                copyUrlSuffix="/proxy.pac"
                 [hostControl]="createProxyPacForm.controls.host"
                 [portControl]="createProxyPacForm.controls.port"
             ></app-host-port-input>
-            <div class="app-form-row">
-                <mat-form-field class="full-length">
-                    <mat-label>Pac url</mat-label>
-                    <input
-                        type="text"
-                        placeholder="file://C:\Users\bob\proxy.pac"
-                        matInput
-                        [formControl]="createProxyPacForm.controls['pacUrl']"
-                    />
-                    <mat-hint>URL can be 'https://', 'http://', or "file://"</mat-hint>
-                </mat-form-field>
-            </div>
+            <app-pac-url-input
+                [pacUrlControl]="createProxyPacForm.controls['pacUrl']"
+                pacUrlPlaceholder="file://C:\Users\bob\proxy.pac"
+            ></app-pac-url-input>
         </app-panel-section>
         <div class="app-form-footer">
             <app-server-status

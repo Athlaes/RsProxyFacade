@@ -47,13 +47,10 @@
                     }
                     @if (tabName === "Pac") {
                         <mat-tab [label]="tabName" tabName }}>
-                            <div class="app-form-row">
-                                <mat-form-field class="full-length">
-                                    <mat-label>PAC url</mat-label>
-                                    <input type="text" matInput [formControl]="createProxyForm.controls.proxyPacUrl" />
-                                    <mat-hint>URL can be 'https://', 'http://', or "file://"</mat-hint>
-                                </mat-form-field>
-                            </div>
+                            <app-pac-url-input
+                                pacUrlPlaceholder="https://company.com/proxy.pac"
+                                [pacUrlControl]="createProxyForm.controls.proxyPacUrl"
+                            ></app-pac-url-input>
                             <div class="app-form-row">
                                 <mat-slide-toggle [formControl]="createProxyForm.controls.useExposedPacServer"
                                     >Use local PAC server

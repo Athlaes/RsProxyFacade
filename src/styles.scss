@@ -115,14 +115,18 @@ body {
     display: flex;
     width: 100%;
 
+    .mat-mdc-tab-body-wrapper {
+        overflow: hidden;
+    }
+
     .mat-mdc-tab-body {
-        overflow-y: hidden;
+        overflow: hidden;
 
         .mat-mdc-tab-body-content {
             display: flex;
             flex-direction: column;
             gap: 10px;
-            overflow-y: hidden;
+            overflow: hidden;
         }
     }
 }

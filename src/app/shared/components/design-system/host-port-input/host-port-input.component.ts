@@ -18,22 +18,17 @@ export class HostPortInputComponent {
   hostControl = input.required<FormControl<string>>();
   portControl = input.required<FormControl<number>>();
   hostPlaceholder = input<string>("");
+  copyUrlSuffix = input<string>("");
 
   pasteUrl(event: ClipboardEvent) {
-    let value = event.clipboardData?.getData("text/plain");
-    value = value?.trim();
-    if (value?.startsWith("https://")) {
-      value = value.replace("https://", "");
-    }
-    if (value?.startsWith("http://")) {
-      value = value.replace("http://", "");
-    }
-    if (!value || !new RegExp(/^.*[:][0-9]{1,5}$/).exec(value)) {
+    const value = event.clipboardData?.getData("text/plain").trim() ?? "";
+    const match = /^(?:https?:\/\/)?(\[[^\]]+\]|[^:/?#@\s[\]]+):(\d{1,5})$/i.exec(value);
+    if (!match) {
       return;
     }
 
-    const [host, port] = value.split(":");
-    this.hostControl().setValue(host);
+    const [, host, port] = match;
+    this.hostControl().setValue(host.startsWith("[") ? host.slice(1, -1) : host);
     this.portControl().setValue(Number(port));
 
     event.preventDefault();
@@ -41,8 +36,10 @@ export class HostPortInputComponent {
   }
 
   copyToClipBoard() {
+    const host = this.hostControl().getRawValue();
+    const urlHost = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
     globalThis.navigator.clipboard
-      .writeText(`http://${this.hostControl().getRawValue()}:${String(this.portControl().getRawValue())}`)
+      .writeText(`http://${urlHost}:${String(this.portControl().getRawValue())}${this.copyUrlSuffix()}`)
       .then(() => {
         this.snackService.open("Url copied", "Close", { duration: 4000, panelClass: ["app-snackbar"] });
       })
