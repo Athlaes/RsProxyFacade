@@ -4,14 +4,14 @@
         <h1 class="title-text">RsProxyFacade</h1>
     </div>
     <div class="actions">
-        <button matIconButton (click)="openGithubUrl()">
+        <button matIconButton (click)="openGithubUrl()" matTooltip="Visit Github page">
             <!-- <img class="icon" src="/assets/github.svg" /> -->
             <span class="github-icon" aria-hidden="true"></span>
         </button>
-        <button matIconButton (click)="nextTheme()">
+        <button matIconButton (click)="nextTheme()" matTooltip="Switch theme mode">
             <mat-icon>{{ lightModeIcon() }}</mat-icon>
         </button>
-        <button matIconButton (click)="openSettings()">
+        <button matIconButton (click)="openSettings()" matTooltip="Open parameters">
             <mat-icon>settings</mat-icon>
         </button>
     </div>

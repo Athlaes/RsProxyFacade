@@ -88,14 +88,19 @@ body {
         gap: 10px;
         flex-flow: row nowrap;
         width: 100%;
+        align-items: center;
 
         .full-length {
             display: flex;
             flex: 1;
 
             &.port {
-                flex: 0.5;
+                flex: 0.3;
             }
+        }
+
+        button.centered {
+            margin-top: -20px;
         }
     }
 
