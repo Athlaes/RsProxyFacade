@@ -48,6 +48,8 @@ body {
     flex: 1;
     margin: 0;
     padding: 0;
+
+    scrollbar-color: var(--mat-sys-primary) var(--mat-sys-background);
 }
 
 /* You can add global styles to this file, and also import other style files */
