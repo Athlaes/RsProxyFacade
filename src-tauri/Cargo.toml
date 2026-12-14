@@ -1,7 +1,8 @@
 [package]
 name = "rs-proxy-facade"
 version = "1.4.0-SNAPSHOT"
-description = "A Tauri App"
+description = "Desktop HTTP forward proxy with HTTPS tunneling, system proxy settings and PAC script support"
+repository = "https://github.com/Athlaes/RsProxyFacade"
 authors = ["Athlaes chartierlucas@outlook.fr"]
 edition = "2024"
 
