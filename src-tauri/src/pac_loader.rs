@@ -12,7 +12,7 @@ use tokio::{
     fs::File,
     io::{self, AsyncReadExt},
 };
-use tracing::debug;
+use tracing::trace;
 
 #[derive(Error, Debug, Serialize)]
 pub enum LoaderError {
@@ -123,7 +123,7 @@ fn get_loader(path: &str) -> Result<Box<dyn Loader>, LoaderError> {
 
 pub async fn load_str(path: &str) -> Result<String, LoaderError> {
     let loader = get_loader(path)?;
-    debug!("Loading PAC script");
+    trace!("Loading PAC script");
     loader.load(path).await
 }
 

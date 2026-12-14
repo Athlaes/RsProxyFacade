@@ -27,7 +27,5 @@
 - [x] Permettre de coller un host:port dans le champs host
 - [x] Permettre de copier l'url et le port du serveur proxy démarré
 - [x] Ajouter un testeur de flux
-- [ ] Permettre de changer la configuration même quand les serveurs sont démarrer (affichage d'un bouton refresh si les valeurs des proxy ont changé) (pas de changement de commandes tauri à faire)
-- [ ] Permettre le démarrage du serveur proxy sur le port 0 ainsi que l'affichage des paramètres avec lesquels le serveur a été démarré
 - [ ] Signer les binaires
 - [ ] Fiabiliser l'authentification (Basic, NTLM, Windows Session, etc.), permettre à l'utilisateur de saisir username et password dans l'UI, lorsque la méthode d'authentification du serveur le permet, ce couple username / password sera utilisé, si une erreur d'authentification ou si la méthode d'authentification ne permet pas d'authentifier l'utilisateur avec un couple user/password, l'utilisateur sera invité à saisir les informations manquantes une seule et unique nouvelle fois avant de provoquer l'échec définitif de processus.

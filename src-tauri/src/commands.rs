@@ -37,11 +37,10 @@ pub enum ProxyModeCommand {
 
 #[tauri::command]
 pub async fn test_connection(state: State<'_, Mutex<AppState>>, url: String) -> Result<u16, String> {
-    let proxy = state
-        .lock()
-        .await
-        .proxy_address()
-        .ok_or("Start the local proxy first.")?;
+    let proxy = state.lock().await.proxy_address().ok_or_else(|| {
+        warn!("Connection test requested while the local proxy is stopped");
+        "Start the local proxy first."
+    })?;
     crate::connection_test::probe(crate::system::connectable_address(proxy), &url).await
 }
 

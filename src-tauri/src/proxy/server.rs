@@ -19,7 +19,7 @@ use tokio::{
     task::{JoinError, JoinHandle},
 };
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
-use tracing::{debug, error, info, warn};
+use tracing::{debug, error, info, trace, warn};
 
 #[derive(thiserror::Error, Debug, Serialize)]
 pub enum ProxyServerError {
@@ -216,7 +216,7 @@ impl ProxyServer {
                 stream.set_nodelay(true).unwrap_or_else(
                     |err| error!(error = %err.chain(), "Couldn't activate nodelay on listening proxy server stream"),
                 );
-                debug!(%peer, "Accepted proxy client connection");
+                trace!(%peer, "Accepted proxy client connection");
                 let io = TokioIo::new(stream);
                 let connection_runtime = runtime.clone();
                 let config = config.clone();
@@ -274,7 +274,7 @@ impl ProxyServer {
         req.headers_mut().remove(http::header::PROXY_AUTHORIZATION);
         let routes = match target_resolver::resolve_destination(&req, &config, &runtime.resolver_cache).await {
             Ok(routes) => {
-                debug!(count = routes.len(), method = %req.method(), "Resolved proxy routes");
+                trace!(count = routes.len(), method = %req.method(), "Resolved proxy routes");
                 routes
             }
             Err(err) => {
@@ -354,7 +354,7 @@ impl ProxyServer {
             Ok(response) => response,
             Err(err) => return Ok(Self::upstream_error_response(err)),
         };
-        debug!(status = %response.status(), "Received HTTP response from destination route");
+        trace!(status = %response.status(), "Received HTTP response from destination route");
         if response.status() == http::StatusCode::PROXY_AUTHENTICATION_REQUIRED {
             // TODO: implement upstream authentication.
             warn!("Proxy authentication required; returning 407");
@@ -404,7 +404,7 @@ impl ProxyServer {
             warn!(error = %err.chain(), "Could not send upstream CONNECT request");
             http::StatusCode::BAD_GATEWAY
         })?;
-        debug!(status = %response.status(), "Received upstream CONNECT response");
+        trace!(status = %response.status(), "Received upstream CONNECT response");
         if response.status() == http::StatusCode::PROXY_AUTHENTICATION_REQUIRED {
             // TODO: implement upstream authentication.
             warn!("Upstream CONNECT requires authentication; returning 407");
@@ -482,7 +482,7 @@ impl ProxyServer {
                 }
             };
             let attempt = index + 1;
-            debug!(attempt, count, route = kind, port, "Trying route candidate");
+            trace!(attempt, count, route = kind, port, "Trying route candidate");
             match Self::connect_destination((host, port), listeners).await {
                 Ok(stream) => {
                     debug!(attempt, route = kind, peer = ?stream.peer_addr().ok(), "Route connected");
@@ -558,7 +558,7 @@ impl ProxyServer {
     }
 
     fn error_response(status: http::StatusCode) -> Response<BoxBody<Bytes, hyper::Error>> {
-        debug!(%status, "Returning proxy error response");
+        trace!(%status, "Returning proxy error response");
         let message = match status {
             http::StatusCode::BAD_REQUEST => "Invalid proxy request",
             http::StatusCode::FORBIDDEN => "Destination is the local proxy listener",
@@ -585,9 +585,9 @@ impl ProxyServer {
     ) -> std::io::Result<()> {
         let mut upgraded = TokioIo::new(upgraded);
 
-        debug!("CONNECT tunnel established");
+        trace!("CONNECT tunnel established");
         let (from_client, from_server) = tokio::io::copy_bidirectional(&mut upgraded, &mut server).await?;
-        debug!(from_client, from_server, "CONNECT tunnel closed");
+        trace!(from_client, from_server, "CONNECT tunnel closed");
 
         Ok(())
     }

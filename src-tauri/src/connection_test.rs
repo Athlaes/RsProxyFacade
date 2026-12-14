@@ -1,5 +1,10 @@
-use std::{io, net::SocketAddr, time::Duration};
+use std::{
+    io,
+    net::SocketAddr,
+    time::{Duration, Instant},
+};
 
+use display_error_chain::ErrorChainExt;
 use http::{Method, Request, Response, Uri, header::HOST};
 use http_body_util::Empty;
 use hyper::{
@@ -18,49 +23,94 @@ use tokio_rustls::{
     rustls::{ClientConfig, pki_types::ServerName},
 };
 use tokio_util::task::AbortOnDropHandle;
+use tracing::{debug, error, trace, warn};
 
-pub(crate) async fn probe(proxy: SocketAddr, input: &str) -> Result<u16, String> {
+const PROBE_TIMEOUT: Duration = Duration::from_secs(30);
+
+fn destination_uri(input: &str) -> Result<Uri, &'static str> {
     let mut url = tauri::Url::parse(input.trim()).map_err(|_| "Enter a valid HTTP or HTTPS URL.")?;
     if !matches!(url.scheme(), "http" | "https") || !url.has_host() {
-        return Err("Enter a valid HTTP or HTTPS URL.".into());
+        return Err("Enter a valid HTTP or HTTPS URL.");
     }
     if !url.username().is_empty() || url.password().is_some() {
-        return Err("Enter a URL without embedded credentials.".into());
+        return Err("Enter a URL without embedded credentials.");
     }
     url.set_fragment(None);
-    let uri: Uri = url.as_str().parse().map_err(|_| "Invalid HTTP request URL.")?;
-    timeout(Duration::from_secs(30), request_status(proxy, uri))
-        .await
-        .map_err(|_| "Connection test timed out.")?
-        .map_err(|err| err.to_string())
+    url.as_str().parse().map_err(|_| "Invalid HTTP request URL.")
 }
 
-async fn request_status(proxy: SocketAddr, uri: Uri) -> io::Result<u16> {
+pub(crate) async fn probe(proxy: SocketAddr, input: &str) -> Result<u16, String> {
+    let uri = destination_uri(input).inspect_err(|reason| warn!(reason, "Rejected connection test URL"))?;
+    let destination = uri.authority().map_or("", |authority| authority.as_str());
+    let started = Instant::now();
+    let mut stage = "connect to local proxy";
+    trace!(
+        %proxy,
+        destination,
+        stage,
+        timeout_secs = PROBE_TIMEOUT.as_secs(),
+        "Starting connection test"
+    );
+    let result = timeout(PROBE_TIMEOUT, request_status(proxy, &uri, &mut stage)).await;
+    let elapsed_ms = started.elapsed().as_millis() as u64;
+    match result {
+        Ok(Ok(status)) => {
+            if status >= 400 {
+                warn!(%proxy, destination, stage, status, elapsed_ms, "Connection test returned an HTTP error");
+            } else {
+                debug!(%proxy, destination, status, elapsed_ms, "Connection test completed");
+            }
+            Ok(status)
+        }
+        Ok(Err(err)) => {
+            error!(%proxy, destination, stage, elapsed_ms, error = %err.chain(), "Connection test failed");
+            Err(err.to_string())
+        }
+        Err(_) => {
+            warn!(%proxy, destination, stage, elapsed_ms, "Connection test timed out");
+            Err("Connection test timed out.".into())
+        }
+    }
+}
+
+async fn request_status(proxy: SocketAddr, uri: &Uri, stage: &mut &'static str) -> io::Result<u16> {
+    let mut enter = |next: &'static str| {
+        *stage = next;
+        trace!(stage = next, "Connection test progress");
+    };
     let authority = uri
         .authority()
         .ok_or_else(|| io::Error::other("Missing destination host."))?;
     let socket = TcpStream::connect(proxy).await?;
     if uri.scheme_str() == Some("http") {
+        enter("HTTP GET via proxy");
         let response = request(socket, Method::GET, uri.to_string(), authority.as_str()).await?;
         return Ok(response.status().as_u16());
     }
 
     let target = format!("{}:{}", authority.host(), authority.port_u16().unwrap_or(443));
+    enter("proxy CONNECT");
     let tunnel = request(socket, Method::CONNECT, target.clone(), &target).await?;
     if !tunnel.status().is_success() {
         return Ok(tunnel.status().as_u16());
     }
+    trace!(status = tunnel.status().as_u16(), "Proxy accepted CONNECT");
+    enter("upgrade proxy tunnel");
     let tunnel = hyper::upgrade::on(tunnel).await.map_err(io::Error::other)?;
     let host = crate::proxy::target_resolver::unbracket(authority.host());
+    enter("validate TLS server name");
     let name = ServerName::try_from(host.to_owned()).map_err(io::Error::other)?;
+    enter("load native TLS roots");
     let tls = tokio::task::spawn_blocking(|| {
         Ok::<_, io::Error>(ClientConfig::builder().with_native_roots()?.with_no_client_auth())
     })
     .await??;
+    enter("TLS handshake");
     let stream = TlsConnector::from(std::sync::Arc::new(tls))
         .connect(name, TokioIo::new(tunnel))
         .await?;
     let path = uri.path_and_query().map_or("/", |path| path.as_str());
+    enter("HTTPS GET through tunnel");
     let response = request(stream, Method::GET, path.to_owned(), authority.as_str()).await?;
     Ok(response.status().as_u16())
 }
@@ -90,10 +140,25 @@ async fn request(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::{Arc, Mutex};
     use tokio::{
         io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
         net::TcpListener,
     };
+
+    #[derive(Clone, Default)]
+    struct LogCapture(Arc<Mutex<Vec<u8>>>);
+
+    impl io::Write for LogCapture {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
 
     #[tokio::test]
     async fn cancelling_a_probe_closes_a_connection_waiting_for_headers() {
@@ -115,7 +180,21 @@ mod tests {
 
     #[tokio::test]
     async fn reports_proxy_responses_for_http_and_rejected_https_tunnels() {
+        check_probe_logs(tracing::Level::DEBUG).await;
+        check_probe_logs(tracing::Level::TRACE).await;
+    }
+
+    async fn check_probe_logs(level: tracing::Level) {
+        let capture = LogCapture::default();
+        let writer = capture.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_env_filter(format!("rs_proxy_facade_lib={level}"))
+            .with_writer(move || writer.clone())
+            .finish();
+        let _guard = tracing::subscriber::set_default(subscriber);
         for (url, request_line, status) in [
+            ("http://example.test/", "GET http://example.test/ HTTP/1.1", 200),
             (
                 "http://example.test/report?q=1#fragment",
                 "GET http://example.test/report?q=1 HTTP/1.1",
@@ -144,5 +223,14 @@ mod tests {
             assert_eq!(probe(proxy, url).await.unwrap(), status);
             server.await.unwrap();
         }
+        let logs = String::from_utf8(capture.0.lock().unwrap().clone()).unwrap();
+        assert!(logs.contains("example.test") && logs.contains("Connection test completed"));
+        assert_eq!(
+            logs.contains("Connection test progress"),
+            level == tracing::Level::TRACE
+        );
+        assert!(logs.contains("HTTP GET via proxy") && logs.contains("status=404"));
+        assert!(logs.contains("proxy CONNECT") && logs.contains("status=502"));
+        assert!(!logs.contains("/report") && !logs.contains("q=1") && !logs.contains("#fragment"));
     }
 }
