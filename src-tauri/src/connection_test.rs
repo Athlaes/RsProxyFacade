@@ -247,19 +247,25 @@ mod tests {
 
     #[tokio::test]
     async fn reports_proxy_responses_for_http_and_rejected_https_tunnels() {
-        check_probe_logs(tracing::Level::DEBUG).await;
-        check_probe_logs(tracing::Level::TRACE).await;
+        // Keep both dispatchers alive so tracing considers both filters even when
+        // another test first hits a probe callsite on a thread without a subscriber.
+        let captures = [tracing::Level::DEBUG, tracing::Level::TRACE].map(|level| {
+            let capture = LogCapture::default();
+            let writer = capture.clone();
+            let subscriber = tracing_subscriber::fmt()
+                .with_ansi(false)
+                .with_env_filter(format!("rs_proxy_facade_lib={level}"))
+                .with_writer(move || writer.clone())
+                .finish();
+            (level, tracing::Dispatch::new(subscriber), capture)
+        });
+        for (level, dispatch, capture) in &captures {
+            let _guard = tracing::dispatcher::set_default(dispatch);
+            check_probe_logs(*level, capture).await;
+        }
     }
 
-    async fn check_probe_logs(level: tracing::Level) {
-        let capture = LogCapture::default();
-        let writer = capture.clone();
-        let subscriber = tracing_subscriber::fmt()
-            .with_ansi(false)
-            .with_env_filter(format!("rs_proxy_facade_lib={level}"))
-            .with_writer(move || writer.clone())
-            .finish();
-        let _guard = tracing::subscriber::set_default(subscriber);
+    async fn check_probe_logs(level: tracing::Level, capture: &LogCapture) {
         for (url, request_line, status, stage) in [
             (
                 "http://example.test/",
