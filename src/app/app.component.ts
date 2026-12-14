@@ -9,6 +9,8 @@ import { MatDialog } from "@angular/material/dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { SettingsComponent } from "./shared/components/modals/settings/settings.component";
 import { MatTooltipModule } from "@angular/material/tooltip";
+import { FlowTestingComponent } from "./shared/components/modals/flow-testing/flow-testing.component";
+import { ServerService } from "./shared/services/server.service";
 
 type LightModeIcon = "light_mode" | "light_mode_auto" | "light_mode_filled";
 
@@ -21,6 +23,7 @@ type LightModeIcon = "light_mode" | "light_mode_auto" | "light_mode_filled";
 export class AppComponent {
   private readonly themeService = inject(ThemeService);
   private readonly matDialog = inject(MatDialog);
+  protected readonly serverService = inject(ServerService);
 
   lightModeIcon = computed<LightModeIcon>(() => {
     switch (this.themeService.currentTheme()) {
@@ -60,5 +63,9 @@ export class AppComponent {
     void invoke<string>("greet", { name }).then((text) => {
       this.greetingMessage.set(text);
     });
+  }
+
+  openFlowTestingDialog() {
+    this.matDialog.open(FlowTestingComponent, { width: "80vw" });
   }
 }

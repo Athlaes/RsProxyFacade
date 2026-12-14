@@ -24,11 +24,11 @@
                 [pollingMethod]="commandService.getPacServerStatus"
             ></app-server-status>
             @if (serverService.isProxyPacServerStarted()) {
-                <button matButton="filled" class="start-btn" (click)="serverService.stopProxyPacServer()">
+                <button matButton="filled" type="button" class="start-btn" (click)="serverService.stopProxyPacServer()">
                     <mat-icon class="app-icon filled"> stop</mat-icon>Stop Pac server
                 </button>
             } @else {
-                <button matButton="filled" class="start-btn" (click)="startProxyPacServer()">
+                <button matButton="filled" type="submit" class="start-btn" (click)="startProxyPacServer()">
                     <mat-icon class="app-icon filled">play_arrow</mat-icon>Start Pac server
                 </button>
             }

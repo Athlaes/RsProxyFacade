@@ -67,11 +67,11 @@
                 [pollingMethod]="commandService.getProxyServerStatus"
             ></app-server-status>
             @if (serverService.isProxyServerStarted()) {
-                <button matButton="filled" class="start-btn" (click)="serverService.stopProxyServer()">
+                <button matButton="filled" type="button" class="start-btn" (click)="serverService.stopProxyServer()">
                     <mat-icon class="app-icon filled">stop</mat-icon>Stop proxy server
                 </button>
             } @else {
-                <button matButton="filled" class="start-btn" (click)="startProxyServer()">
+                <button matButton="filled" type="submit" class="start-btn" (click)="startProxyServer()">
                     <mat-icon class="app-icon filled">play_arrow_filled</mat-icon>Start proxy server
                 </button>
             }
