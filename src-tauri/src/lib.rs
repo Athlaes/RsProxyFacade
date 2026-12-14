@@ -15,6 +15,7 @@ use crate::{app_state::AppState, preferences::Preferences};
 
 mod app_state;
 mod commands;
+mod connection_test;
 mod pac;
 mod pac_loader;
 mod preferences;
@@ -66,6 +67,7 @@ pub fn run() {
         .on_menu_event(tray::on_menu_event)
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
+            commands::test_connection,
             commands::start_proxy_server,
             commands::stop_proxy_server,
             commands::proxy_server_status,

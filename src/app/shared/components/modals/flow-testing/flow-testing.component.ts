@@ -1,4 +1,4 @@
-import { Component, inject } from "@angular/core";
+import { Component, inject, signal } from "@angular/core";
 import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule } from "@angular/forms";
 import { MatDialogModule, MatDialogRef } from "@angular/material/dialog";
 import { requiredValidator } from "../../../config/validators";
@@ -23,6 +23,7 @@ export class FlowTestingComponent {
   private readonly formBuilder = inject(FormBuilder);
   private readonly commandService = inject(CommandService);
   private readonly snackService = inject(MatSnackBar);
+  readonly testing = signal(false);
 
   flowTestingForm: FormGroup<FlowTestingFormData> = this.formBuilder.nonNullable.group({
     url: this.formBuilder.nonNullable.control(localStorage.getItem("tested-url") ?? "", {
@@ -34,23 +35,22 @@ export class FlowTestingComponent {
     this.dialogRef.close();
   }
 
-  testConnection() {
-    if (this.flowTestingForm.invalid) return;
-    const formResult = this.flowTestingForm.getRawValue();
-    this.commandService
-      .testConnection(formResult.url)
-      .then(() => {
-        this.snackService.open("Connection was successfull", "Close", {
-          panelClass: ["app-snackbar", "fail"],
-          duration: 4000,
-        });
-      })
-      .catch((err: unknown) => {
-        console.error(err);
-        this.snackService.open("An error occured during testing", "Close", {
-          panelClass: ["app-snackbar", "fail"],
-          duration: 4000,
-        });
+  async testConnection(): Promise<void> {
+    if (this.flowTestingForm.invalid || this.testing()) return;
+    this.testing.set(true);
+    try {
+      const status = await this.commandService.testConnection(this.flowTestingForm.controls.url.value);
+      this.snackService.open(`Connection test returned HTTP ${String(status)}`, "Close", {
+        panelClass: status >= 400 ? ["app-snackbar", "fail"] : ["app-snackbar"],
+        duration: 4000,
       });
+    } catch (error) {
+      this.snackService.open(typeof error === "string" ? error : "Connection test failed.", "Close", {
+        panelClass: ["app-snackbar", "fail"],
+        duration: 4000,
+      });
+    } finally {
+      this.testing.set(false);
+    }
   }
 }

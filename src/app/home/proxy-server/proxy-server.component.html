@@ -4,7 +4,7 @@
         expansionPanelActions
         [class]="serverService.isProxyServerStarted() ? 'success' : 'fail'"
     ></app-status-indicator>
-    <form class="app-form-container" [formGroup]="createProxyForm">
+    <form class="app-form-container" [formGroup]="createProxyForm" (ngSubmit)="startProxyServer()">
         <app-panel-section>
             <div panelSectionHeader>Local proxy address</div>
             <app-host-port-input
@@ -71,7 +71,7 @@
                     <mat-icon class="app-icon filled">stop</mat-icon>Stop proxy server
                 </button>
             } @else {
-                <button matButton="filled" type="submit" class="start-btn" (click)="startProxyServer()">
+                <button matButton="filled" type="submit" class="start-btn">
                     <mat-icon class="app-icon filled">play_arrow_filled</mat-icon>Start proxy server
                 </button>
             }

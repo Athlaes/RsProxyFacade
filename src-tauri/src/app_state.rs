@@ -36,6 +36,10 @@ impl AppState {
             .unwrap_or(ExecutionStatus::Fail)
     }
 
+    pub(crate) fn proxy_address(&self) -> Option<std::net::SocketAddr> {
+        self.proxy_server.as_ref().map(ProxyServer::listener_address)
+    }
+
     pub(crate) async fn start_proxy_server(&mut self, config: ProxyServerCommand) -> Result<ProxyServerConfig, String> {
         self.stop_proxy_server().await?;
         let server = ProxyServer::new(config)

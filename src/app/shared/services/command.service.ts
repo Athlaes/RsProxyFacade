@@ -43,7 +43,7 @@ export class CommandService {
     return invoke<string>("save_app_preferences", { preferences });
   }
 
-  testConnection(url: string): Promise<string> {
-    return invoke<string>("test_connection", { url });
+  testConnection(url: string): Promise<number> {
+    return invoke<number>("test_connection", { url });
   }
 }

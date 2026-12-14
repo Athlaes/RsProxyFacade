@@ -1,5 +1,5 @@
 <h2 mat-dialog-title>Test connection</h2>
-<form class="app-form-container" [formGroup]="flowTestingForm">
+<form class="app-form-container" [formGroup]="flowTestingForm" (ngSubmit)="testConnection()">
     <mat-dialog-content>
         <div class="app-form-row">
             <mat-form-field class="full-length">
@@ -10,6 +10,8 @@
     </mat-dialog-content>
     <mat-dialog-actions>
         <button matButton="outlined" type="button" (click)="close()">Close</button>
-        <button matButton="filled" type="submit" (click)="testConnection()">Tester</button>
+        <button matButton="filled" type="submit" [disabled]="testing() || flowTestingForm.invalid">
+            {{ testing() ? "Testing…" : "Test connection" }}
+        </button>
     </mat-dialog-actions>
 </form>
