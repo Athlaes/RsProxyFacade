@@ -2,6 +2,7 @@ import { TestBed } from "@angular/core/testing";
 import { MatDialog } from "@angular/material/dialog";
 import { vi } from "vitest";
 import { AppComponent } from "./app.component";
+import { FlowTestingComponent } from "./shared/components/modals/flow-testing/flow-testing.component";
 import { SettingsComponent } from "./shared/components/modals/settings/settings.component";
 
 describe("Application toolbar", () => {
@@ -35,5 +36,10 @@ describe("Application toolbar", () => {
   it("opens the preferences dialog", () => {
     TestBed.createComponent(AppComponent).componentInstance.openSettings();
     expect(open).toHaveBeenCalledWith(SettingsComponent, expect.anything());
+  });
+
+  it("opens the connection tester", () => {
+    TestBed.createComponent(AppComponent).componentInstance.openFlowTestingDialog();
+    expect(open).toHaveBeenCalledWith(FlowTestingComponent, expect.anything());
   });
 });

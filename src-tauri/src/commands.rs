@@ -123,6 +123,49 @@ mod tests {
     use tokio::net::TcpListener;
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn connection_test_uses_the_running_proxy_and_reports_the_origin_status() {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+        let app = tauri::test::mock_app();
+        app.manage(Mutex::new(AppState::new(Preferences::default())));
+        let origin = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/health", origin.local_addr().unwrap());
+        assert_eq!(
+            test_connection(app.state(), url.clone()).await.unwrap_err(),
+            "Start the local proxy first."
+        );
+        start_proxy_server(
+            app.state(),
+            ProxyServerCommand {
+                host: "127.0.0.1".into(),
+                port: 0,
+                proxy_mode: ProxyModeCommand::Direct,
+            },
+        )
+        .await
+        .unwrap();
+        let server = tokio::spawn(async move {
+            let (socket, _) = origin.accept().await.unwrap();
+            let mut reader = BufReader::new(socket);
+            let mut line = String::new();
+            reader.read_line(&mut line).await.unwrap();
+            assert_eq!(line, "GET /health HTTP/1.1\r\n");
+            reader
+                .get_mut()
+                .write_all(b"HTTP/1.1 503 Unavailable\r\nContent-Length: 0\r\n\r\n")
+                .await
+                .unwrap();
+        });
+        let result = test_connection(app.state(), url).await.unwrap();
+        assert_eq!(
+            serde_json::to_value(result).unwrap(),
+            serde_json::json!({"stage": "httpRequest", "status": 503})
+        );
+        server.await.unwrap();
+        stop_proxy_server(app.state()).await.unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn proxy_commands_publish_status_and_release_the_listener() {
         let app = tauri::test::mock_app();
         app.manage(Mutex::new(AppState::new(Preferences::default())));

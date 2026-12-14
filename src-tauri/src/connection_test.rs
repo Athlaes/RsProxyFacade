@@ -185,6 +185,49 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn rejects_invalid_urls_before_contacting_the_proxy() {
+        let proxy = "127.0.0.1:0".parse().unwrap();
+        for url in ["invalid", "file:///test.pac", "ftp://example.test/"] {
+            assert_eq!(probe(proxy, url).await.unwrap_err(), "Enter a valid HTTP or HTTPS URL.");
+        }
+        assert_eq!(
+            probe(proxy, "https://user:password@example.test").await.unwrap_err(),
+            "Enter a URL without embedded credentials."
+        );
+    }
+
+    #[tokio::test]
+    async fn successful_connect_followed_by_invalid_tls_is_a_transport_error() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let proxy = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (socket, _) = listener.accept().await.unwrap();
+            let mut reader = BufReader::new(socket);
+            let mut line = String::new();
+            reader.read_line(&mut line).await.unwrap();
+            assert_eq!(line, "CONNECT example.test:443 HTTP/1.1\r\n");
+            loop {
+                line.clear();
+                assert_ne!(reader.read_line(&mut line).await.unwrap(), 0);
+                if line == "\r\n" {
+                    break;
+                }
+            }
+            let socket = reader.get_mut();
+            socket
+                .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                .await
+                .unwrap();
+            let mut record = [0; 5];
+            socket.read_exact(&mut record).await.unwrap();
+            assert_eq!(record[0], 22);
+            socket.write_all(b"HTTP/1.1 200 OK\r\n\r\n").await.unwrap();
+        });
+        assert!(probe(proxy, "https://example.test/").await.is_err());
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
     async fn cancelling_a_probe_closes_a_connection_waiting_for_headers() {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let proxy = listener.local_addr().unwrap();
