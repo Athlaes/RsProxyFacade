@@ -11,6 +11,14 @@
         <button matIconButton (click)="nextTheme()" matTooltip="Switch theme mode">
             <mat-icon>{{ lightModeIcon() }}</mat-icon>
         </button>
+        <button
+            matIconButton
+            [disabled]="!serverService.isProxyServerStarted()"
+            (click)="openFlowTestingDialog()"
+            matTooltip="Test connection"
+        >
+            <mat-icon>network_check</mat-icon>
+        </button>
         <button matIconButton (click)="openSettings()" matTooltip="Open parameters">
             <mat-icon>settings</mat-icon>
         </button>

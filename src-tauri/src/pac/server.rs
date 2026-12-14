@@ -19,7 +19,7 @@ use tokio::{
     task::{JoinError, JoinHandle},
 };
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
-use tracing::{debug, error, info, warn};
+use tracing::{debug, error, info, trace, warn};
 
 use crate::{
     ExecutionStatus,
@@ -135,7 +135,7 @@ impl ProxyPacServer {
                 stream.set_nodelay(true).unwrap_or_else(
                     |err| error!(error = %err.chain(), "Couldn't activate nodelay on listening pac server stream"),
                 );
-                debug!(%peer, "Accepted PAC client connection");
+                trace!(%peer, "Accepted PAC client connection");
                 let io = TokioIo::new(stream);
                 let server_config = Arc::clone(&config);
                 let pac_content = Arc::clone(&pac_content_shared);
@@ -166,7 +166,7 @@ impl ProxyPacServer {
             drop((listener, ipv6));
             runtime.tasks.close();
             runtime.tasks.wait().await;
-            debug!("PAC server stopped");
+            info!("PAC server stopped");
         });
         Ok(ProxyPacServer {
             address,
@@ -224,7 +224,7 @@ impl ProxyPacServer {
             *response.body_mut() = Full::new(Bytes::copy_from_slice(pac_content.as_bytes()));
         }
 
-        debug!(method = %request.method(), status = %response.status(), "PAC response ready");
+        trace!(method = %request.method(), status = %response.status(), "PAC response ready");
         Ok(response)
     }
 }

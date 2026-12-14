@@ -1,3 +1,8 @@
+export interface ConnectionTestResult {
+  stage: "proxyConnect" | "httpRequest";
+  status: number;
+}
+
 export interface ProxyServerConfig {
   host: string;
   port: number;

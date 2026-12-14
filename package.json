@@ -8,8 +8,8 @@
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "tauri": "tauri",
-    "tauri:dev": "set \"RUST_LOG=debug\" && tauri dev",
-    "tauri:build": "set \"RUST_LOG=debug\" && tauri build --no-bundle",
+    "tauri:dev": "set \"RUST_LOG=info,rs_proxy_facade_lib=debug\" && tauri dev",
+    "tauri:build": "set \"RUST_LOG=info,rs_proxy_facade_lib=debug\" && tauri build --no-bundle",
     "lint": "ng lint"
   },
   "private": true,

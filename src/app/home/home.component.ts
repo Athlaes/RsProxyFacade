@@ -24,14 +24,15 @@ export class HomeComponent implements OnInit {
   private async startConfiguredServers(): Promise<void> {
     try {
       const preferences = await this.commands.getPreferences();
-      const enabled = preferences.categories.flatMap(c => c.parameters).filter(p => p.value === true);
-      const startProxy = enabled.some(p => p.id === "startProxyServerOnAppStart")
-        && await this.commands.getProxyServerStatus() !== "success";
+      const enabled = preferences.categories.flatMap((c) => c.parameters).filter((p) => p.value === true);
+      const startProxy =
+        enabled.some((p) => p.id === "startProxyServerOnAppStart") &&
+        (await this.commands.getProxyServerStatus()) !== "success";
       const needsPac = startProxy && this.proxy.usesExposedPac();
-      if (needsPac || enabled.some(p => p.id === "startPacServerOnAppStart")) {
-        if (await this.commands.getPacServerStatus() === "success") {
+      if (needsPac || enabled.some((p) => p.id === "startPacServerOnAppStart")) {
+        if ((await this.commands.getPacServerStatus()) === "success") {
           this.pac.updateStatus("success");
-        } else if (!await this.pac.startProxyPacServer() && needsPac) {
+        } else if (!(await this.pac.startProxyPacServer()) && needsPac) {
           return;
         }
       }
