@@ -1,5 +1,5 @@
 import { Service } from "@angular/core";
-import { ProxyPacServerConfig, ProxyServerConfig } from "../models/commands";
+import { ConnectionTestResult, ProxyPacServerConfig, ProxyServerConfig } from "../models/commands";
 import { invoke } from "@tauri-apps/api/core";
 import { BadgeStatus } from "../components/design-system/badge/badge.component";
 import { Preferences } from "../models/settings";
@@ -43,7 +43,7 @@ export class CommandService {
     return invoke<string>("save_app_preferences", { preferences });
   }
 
-  testConnection(url: string): Promise<number> {
-    return invoke<number>("test_connection", { url });
+  testConnection(url: string): Promise<ConnectionTestResult> {
+    return invoke<ConnectionTestResult>("test_connection", { url });
   }
 }

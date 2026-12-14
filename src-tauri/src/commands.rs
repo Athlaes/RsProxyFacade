@@ -6,6 +6,7 @@ use tracing::{error, warn};
 
 use crate::{
     AppState, ExecutionStatus,
+    connection_test::ConnectionTestResult,
     preferences::{self, Preferences},
     proxy::server::ProxyServerConfig,
 };
@@ -36,7 +37,7 @@ pub enum ProxyModeCommand {
 }
 
 #[tauri::command]
-pub async fn test_connection(state: State<'_, Mutex<AppState>>, url: String) -> Result<u16, String> {
+pub async fn test_connection(state: State<'_, Mutex<AppState>>, url: String) -> Result<ConnectionTestResult, String> {
     let proxy = state.lock().await.proxy_address().ok_or_else(|| {
         warn!("Connection test requested while the local proxy is stopped");
         "Start the local proxy first."

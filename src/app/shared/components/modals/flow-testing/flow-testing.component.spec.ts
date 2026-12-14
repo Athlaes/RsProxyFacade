@@ -27,13 +27,23 @@ describe('FlowTestingComponent', () => {
     await fixture.whenStable();
   });
 
-  it.each([200, 302, 404, 503])('shows HTTP %i with the corresponding snackbar style', async (status) => {
+  it.each([200, 302, 404, 502, 503])('shows HTTP %i with the corresponding snackbar style', async (status) => {
     component.flowTestingForm.controls.url.setValue('https://example.test/path');
-    testConnection.mockResolvedValueOnce(status);
+    testConnection.mockResolvedValueOnce({ stage: 'httpRequest', status });
     await component.testConnection();
     expect(testConnection).toHaveBeenLastCalledWith('https://example.test/path');
-    expect(open).toHaveBeenLastCalledWith(`Connection test returned HTTP ${String(status)}`, 'Close', {
+    expect(open).toHaveBeenLastCalledWith(`Connection test returned HTTP ${String(status)} from httpRequest`, 'Close', {
       panelClass: status >= 400 ? ['app-snackbar', 'fail'] : ['app-snackbar'],
+      duration: 4000,
+    });
+  });
+
+  it('identifies a 502 received during CONNECT', async () => {
+    component.flowTestingForm.controls.url.setValue('https://example.test/path');
+    testConnection.mockResolvedValueOnce({ stage: 'proxyConnect', status: 502 });
+    await component.testConnection();
+    expect(open).toHaveBeenLastCalledWith('Connection test returned HTTP 502 from proxyConnect', 'Close', {
+      panelClass: ['app-snackbar', 'fail'],
       duration: 4000,
     });
   });

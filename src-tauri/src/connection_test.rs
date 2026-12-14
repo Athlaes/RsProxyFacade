@@ -13,6 +13,7 @@ use hyper::{
 };
 use hyper_rustls::ConfigBuilderExt;
 use hyper_util::rt::TokioIo;
+use serde::Serialize;
 use tokio::{
     io::{AsyncRead, AsyncWrite},
     net::TcpStream,
@@ -27,6 +28,19 @@ use tracing::{debug, error, trace, warn};
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(30);
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum ConnectionTestStage {
+    ProxyConnect,
+    HttpRequest,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct ConnectionTestResult {
+    stage: ConnectionTestStage,
+    status: u16,
+}
+
 fn destination_uri(input: &str) -> Result<Uri, &'static str> {
     let mut url = tauri::Url::parse(input.trim()).map_err(|_| "Enter a valid HTTP or HTTPS URL.")?;
     if !matches!(url.scheme(), "http" | "https") || !url.has_host() {
@@ -39,7 +53,7 @@ fn destination_uri(input: &str) -> Result<Uri, &'static str> {
     url.as_str().parse().map_err(|_| "Invalid HTTP request URL.")
 }
 
-pub(crate) async fn probe(proxy: SocketAddr, input: &str) -> Result<u16, String> {
+pub(crate) async fn probe(proxy: SocketAddr, input: &str) -> Result<ConnectionTestResult, String> {
     let uri = destination_uri(input).inspect_err(|reason| warn!(reason, "Rejected connection test URL"))?;
     let destination = uri.authority().map_or("", |authority| authority.as_str());
     let started = Instant::now();
@@ -54,13 +68,14 @@ pub(crate) async fn probe(proxy: SocketAddr, input: &str) -> Result<u16, String>
     let result = timeout(PROBE_TIMEOUT, request_status(proxy, &uri, &mut stage)).await;
     let elapsed_ms = started.elapsed().as_millis() as u64;
     match result {
-        Ok(Ok(status)) => {
+        Ok(Ok(result)) => {
+            let status = result.status;
             if status >= 400 {
                 warn!(%proxy, destination, stage, status, elapsed_ms, "Connection test returned an HTTP error");
             } else {
                 debug!(%proxy, destination, status, elapsed_ms, "Connection test completed");
             }
-            Ok(status)
+            Ok(result)
         }
         Ok(Err(err)) => {
             error!(%proxy, destination, stage, elapsed_ms, error = %err.chain(), "Connection test failed");
@@ -73,7 +88,7 @@ pub(crate) async fn probe(proxy: SocketAddr, input: &str) -> Result<u16, String>
     }
 }
 
-async fn request_status(proxy: SocketAddr, uri: &Uri, stage: &mut &'static str) -> io::Result<u16> {
+async fn request_status(proxy: SocketAddr, uri: &Uri, stage: &mut &'static str) -> io::Result<ConnectionTestResult> {
     let mut enter = |next: &'static str| {
         *stage = next;
         trace!(stage = next, "Connection test progress");
@@ -85,14 +100,20 @@ async fn request_status(proxy: SocketAddr, uri: &Uri, stage: &mut &'static str) 
     if uri.scheme_str() == Some("http") {
         enter("HTTP GET via proxy");
         let response = request(socket, Method::GET, uri.to_string(), authority.as_str()).await?;
-        return Ok(response.status().as_u16());
+        return Ok(ConnectionTestResult {
+            stage: ConnectionTestStage::HttpRequest,
+            status: response.status().as_u16(),
+        });
     }
 
     let target = format!("{}:{}", authority.host(), authority.port_u16().unwrap_or(443));
     enter("proxy CONNECT");
     let tunnel = request(socket, Method::CONNECT, target.clone(), &target).await?;
     if !tunnel.status().is_success() {
-        return Ok(tunnel.status().as_u16());
+        return Ok(ConnectionTestResult {
+            stage: ConnectionTestStage::ProxyConnect,
+            status: tunnel.status().as_u16(),
+        });
     }
     trace!(status = tunnel.status().as_u16(), "Proxy accepted CONNECT");
     enter("upgrade proxy tunnel");
@@ -112,7 +133,10 @@ async fn request_status(proxy: SocketAddr, uri: &Uri, stage: &mut &'static str) 
     let path = uri.path_and_query().map_or("/", |path| path.as_str());
     enter("HTTPS GET through tunnel");
     let response = request(stream, Method::GET, path.to_owned(), authority.as_str()).await?;
-    Ok(response.status().as_u16())
+    Ok(ConnectionTestResult {
+        stage: ConnectionTestStage::HttpRequest,
+        status: response.status().as_u16(),
+    })
 }
 
 async fn request(
@@ -193,17 +217,30 @@ mod tests {
             .with_writer(move || writer.clone())
             .finish();
         let _guard = tracing::subscriber::set_default(subscriber);
-        for (url, request_line, status) in [
-            ("http://example.test/", "GET http://example.test/ HTTP/1.1", 200),
+        for (url, request_line, status, stage) in [
+            (
+                "http://example.test/",
+                "GET http://example.test/ HTTP/1.1",
+                200,
+                "httpRequest",
+            ),
+            (
+                "http://example.test/",
+                "GET http://example.test/ HTTP/1.1",
+                502,
+                "httpRequest",
+            ),
             (
                 "http://example.test/report?q=1#fragment",
                 "GET http://example.test/report?q=1 HTTP/1.1",
                 404,
+                "httpRequest",
             ),
             (
                 "https://example.test:8443/report",
                 "CONNECT example.test:8443 HTTP/1.1",
                 502,
+                "proxyConnect",
             ),
         ] {
             let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -220,7 +257,11 @@ mod tests {
                     .await
                     .unwrap();
             });
-            assert_eq!(probe(proxy, url).await.unwrap(), status);
+            let result = probe(proxy, url).await.unwrap();
+            assert_eq!(
+                serde_json::to_value(result).unwrap(),
+                serde_json::json!({ "status": status, "stage": stage })
+            );
             server.await.unwrap();
         }
         let logs = String::from_utf8(capture.0.lock().unwrap().clone()).unwrap();
